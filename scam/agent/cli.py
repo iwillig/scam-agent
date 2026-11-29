@@ -11,7 +11,7 @@ from scam.agent_config import build_agent
 from scam.config import load_config_file, select_agent
 
 
-@click.group(name="scam")
+@click.group(name="scam-agent")
 @click.option("--config", "config_path", type=click.Path(path_type=Path), default=None, help="SCAM configuration file.")
 @click.pass_context
 def agent_commands(ctx, config_path):
@@ -120,6 +120,57 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
     AgentChat(agent, storage=storage, resumed_session=resume_id).run()
 
 
+def _run_then_chat(agent, task):
+    """Run once, then hand the same safe conversation to the chat UI."""
+    from scam.agent.chat_view import AgentChat
+    from scam.agent.environments import LocalEnvironment
+    from scam.agent.interactive import InteractiveAgent
+    from scam.instructions import load_project_instructions
+    from scam.storage import Storage
+
+    if not isinstance(agent, InteractiveAgent) or not isinstance(agent.env, LocalEnvironment):
+        raise click.ClickException("--interactive requires the interactive agent class and a local environment")
+    try:
+        agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+        storage = Storage()
+        session_id = storage.start_session(
+            agent.env.config.cwd or os.getcwd(),
+            getattr(agent.model.config, "model_name", None) or "default",
+        )
+        storage.save_session(session_id, "running", {"messages": [], "pending_task": task})
+    except (OSError, ValueError) as exc:
+        raise click.ClickException(f"Cannot start interactive session: {exc}") from exc
+
+    result = None
+    error = None
+    agent.message_sink = lambda messages: storage.save_session(session_id, "running", {"messages": messages})
+    try:
+        result = agent.run(task)
+    except Exception as exc:
+        error = exc
+    finally:
+        agent.message_sink = None
+    status = result.get("exit_status", "Unknown") if result is not None else "Error"
+    try:
+        export = getattr(agent.model, "export_conversation", None)
+        storage.save_session(session_id, status, {
+            "messages": agent.messages,
+            "model_calls": agent.n_calls,
+            "cost": agent.cost,
+            "conversation": export() if export and status == "Submitted" else None,
+        })
+    except Exception as exc:
+        # The task has already run. Do not replay it or hide the storage failure.
+        click.echo(f"Session save failed; the task may not be recoverable: {exc}", err=True)
+    agent.config.output_path = None
+    if hasattr(agent.model, "_log_database"):
+        agent.model._log_database = None
+    AgentChat(
+        agent, storage=storage, resumed_session=session_id,
+        initial_task=task, initial_result=result, initial_error=error,
+    ).run()
+
+
 @agent_commands.command(name="run")
 @click.option(
     "-t", "--task", required=True, help="The task for the agent to solve."
@@ -156,6 +207,7 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
     help="Use plain output instead of the live terminal view.",
 )
 @click.option("--cwd", default=None, help="Working directory for commands.")
+@click.option("--interactive", "interactive_after", is_flag=True, help="Open chat after the task finishes or fails.")
 @click.option(
     "--image",
     default=None,
@@ -178,6 +230,7 @@ def run_agent(
     output,
     no_live,
     cwd,
+    interactive_after,
     image,
     step_limit,
     timeout,
@@ -208,11 +261,17 @@ def run_agent(
     if timeout is not None:
         config["environment"]["timeout"] = timeout
     if image:
+        if interactive_after:
+            raise click.ClickException("--interactive currently requires a local environment; --image is not supported")
         config["environment"]["environment_class"] = "docker"
         config["environment"]["image"] = image
         config["environment"].setdefault("cwd", "/")
     agent = build_agent(config)
     from scam.agent.interactive import InteractiveAgent
+
+    if interactive_after:
+        _run_then_chat(agent, task)
+        return
 
     if (
         not no_live

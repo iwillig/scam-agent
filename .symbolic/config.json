@@ -1,0 +1,4 @@
+{
+  "paths": ["scam", "tests", "readme.md", "pyproject.toml"],
+  "database": ".symbolic/facts.dets"
+}

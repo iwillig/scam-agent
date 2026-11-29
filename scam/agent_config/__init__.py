@@ -113,9 +113,12 @@ def normalize_config(
                 "Set only one of system_template and system_template_path"
             )
         template_path = Path(agent.pop("system_template_path"))
+        agent.setdefault("system_prompt_name", f"file: {template_path.name}")
         if not template_path.is_absolute():
             template_path = Path(path).resolve().parent / template_path
         agent["system_template"] = template_path.read_text(encoding="utf-8")
+    elif "system_template" in agent:
+        agent.setdefault("system_prompt_name", "custom inline")
     return config
 
 
@@ -260,9 +263,9 @@ def validate_project_agent(config: dict, *, name: str) -> None:
                 f"{required} is required"
             )
         allowed = (
-            {"transport", "command", "args", "env", "env_from", "cwd"}
+            {"transport", "command", "args", "env", "env_from", "cwd", "timeout"}
             if required == "command"
-            else {"transport", "url", "headers_env"}
+            else {"transport", "url", "headers", "headers_env", "timeout"}
         )
         if set(server) - allowed:
             raise ValueError(
@@ -280,7 +283,7 @@ def validate_project_agent(config: dict, *, name: str) -> None:
             raise ValueError(
                 f"agents.{name}.mcp_servers.{server_name}.cwd must be a string"
             )
-        for field in ("env", "env_from", "headers_env"):
+        for field in ("env", "env_from", "headers", "headers_env"):
             if field in server and (
                 not isinstance(server[field], dict)
                 or not all(
@@ -344,6 +347,8 @@ def build_agent(config: dict, **agent_overrides):
     environment = environment_class(**environment_config)
 
     agent_config = dict(config.get("agent") or {})
+    if "system_template" in agent_config or "system_template" in agent_overrides:
+        agent_config.setdefault("system_prompt_name", "custom inline")
     agent_class = resolve_class(
         agent_config.pop("agent_class", "interactive"), agent_classes
     )
@@ -374,5 +379,13 @@ def build_agent(config: dict, **agent_overrides):
             raise ValueError("mcp_servers must be a mapping")
         if getattr(model.config, "protocol", None) != "native":
             raise ValueError("MCP servers require model.protocol: native")
-        agent.mcp_runtime = MCPRuntime(servers)
+        server_configs = {}
+        for name, settings in servers.items():
+            settings = dict(settings)
+            if settings.get("transport") == "stdio":
+                cwd = Path(settings.get("cwd") or ".").expanduser()
+                root = Path(getattr(environment.config, "cwd", "") or ".").resolve()
+                settings["cwd"] = str(cwd if cwd.is_absolute() else root / cwd)
+            server_configs[name] = settings
+        agent.mcp_runtime = MCPRuntime(server_configs)
     return agent

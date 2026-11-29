@@ -1,0 +1,3 @@
+{{#tools}}
+- `{{{name}}}`: {{{summary}}}
+{{/tools}}

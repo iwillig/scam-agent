@@ -1,10 +1,49 @@
 version: 1
 project_name: scam
+renders:
+- prompt: .spb/prompts/project-assistant.md
+  harness: pi_agent
+- prompt: .spb/prompts/project-assistant.md
+  harness: scam_agent
+links:
+- source: .spb/build/pi_agent/project-assistant.md
+  destination: .pi/SYSTEM.md
 support_harness:
 - pi_agent
+- scam_agent
 tool_provider_metadata:
   pi_agent:
     tools: []
+  scam_agent:
+    tools:
+    - name: read
+      summary: Read a UTF-8 workspace file using path and optional positive offset (1-based) and limit (line count). Local environment only.
+      parameters:
+        type: object
+        properties:
+          path: {type: string}
+          offset: {type: integer, minimum: 1}
+          limit: {type: integer, minimum: 1}
+        required: [path]
+        additionalProperties: false
+    - name: edit
+      summary: Replace one exact, unique nonempty old_text with new_text in an existing workspace file at path. Local environment only.
+      parameters:
+        type: object
+        properties:
+          path: {type: string}
+          old_text: {type: string, minLength: 1}
+          new_text: {type: string}
+        required: [path, old_text, new_text]
+        additionalProperties: false
+    - name: bash
+      summary: Run a shell command using the command argument in the execution environment.
+      parameters:
+        type: object
+        properties:
+          command: {type: string}
+        required: [command]
+        additionalProperties: false
 skill_providers:
 - name: local
   type: local

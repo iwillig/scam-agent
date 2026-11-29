@@ -1,5 +1,11 @@
 version: 1
 default_agent: hf-glm
+mcpServers:
+  symbolic:
+    command: symbolic
+    args: [serve]
+    exposure: direct
+    description: Query the Symbolic Tools fact base for this project.
 agents:
   hf-glm:
     agent:
@@ -12,6 +18,9 @@ agents:
       model_name: hf-glm-5.3-flash
       api_key_env: HF_TOKEN
       protocol: native
+    prompts:
+      system_file: .spb/build/scam_agent/project-assistant.md
+      instance: "{{task}}"
     tools:
       read: {}
       edit: {}

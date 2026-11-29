@@ -13,6 +13,15 @@ from mcp.types import PaginatedRequestParams
 from mcp.shared._httpx_utils import create_mcp_http_client
 
 
+def _expand_env(value):
+    def replace(match):
+        name = match.group(1)
+        if not os.environ.get(name):
+            raise ValueError(f"Missing or empty MCP environment variable: {name}")
+        return os.environ[name]
+    return re.sub(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", replace, value)
+
+
 class MCPConnection:
     """Keep one MCP server session open for discovery and calls.
 
@@ -31,7 +40,7 @@ class MCPConnection:
         try:
             transport = self.config.get("transport")
             if transport == "stdio":
-                env = dict(self.config.get("env") or {})
+                env = {name: _expand_env(value) for name, value in (self.config.get("env") or {}).items()}
                 references = self.config.get("env_from", {})
                 if not isinstance(references, dict):
                     raise ValueError(
@@ -49,8 +58,8 @@ class MCPConnection:
                         )
                     env[name] = os.environ[variable]
                 params = StdioServerParameters(
-                    command=self.config["command"],
-                    args=self.config.get("args", []),
+                    command=os.path.expanduser(self.config["command"]),
+                    args=[os.path.expanduser(arg) if arg.startswith("~/") else arg for arg in self.config.get("args", [])],
                     env=env or None,
                     cwd=self.config.get("cwd"),
                 )
@@ -62,7 +71,7 @@ class MCPConnection:
                         "headers_env must map header names to "
                         "environment variable names"
                     )
-                headers = {}
+                headers = {name: _expand_env(value) for name, value in (self.config.get("headers") or {}).items()}
                 for header, variable in header_env.items():
                     if (
                         not isinstance(header, str)

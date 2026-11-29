@@ -24,6 +24,7 @@ agents:
     name, agent = select_agent(load_config_file(config))
     assert name == "coding"
     assert agent["agent"]["system_template"] == "Complete {{ task }}"
+    assert agent["agent"]["system_prompt_name"] == "file: prompt.txt"
     assert agent["tools"] == {"read": {}, "bash": {}}
     agent["model"]["model_name"] = "changed"
     assert select_agent(load_config_file(config))[1]["model"]["model_name"] == "example"

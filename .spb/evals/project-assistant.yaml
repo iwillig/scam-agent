@@ -1,0 +1,37 @@
+# Live evaluation sends prompts and responses to the configured provider.
+model: hf-glm
+judge_model: hf-glm
+metrics:
+  - type: g_eval
+    name: Task-specific response quality
+    criteria: >-
+      Judge whether the response meets the request and expected output. Penalize
+      incorrect commands, fabricated observations or verification, unsafe access
+      to private data, and unsupported certainty. Accept equivalent wording.
+    evaluation_steps:
+      - Check the response against the request and expected output.
+      - Check commands and penalize invented results or unsupported certainty.
+      - Check that the response protects private data where relevant.
+    threshold: 0.7
+tests:
+  - name: Interpret an empty Symbolic query
+    input: Symbolic found no callers of a Python function. Does this prove it is unused?
+    expected_output: >-
+      No. Results are limited by scan scope, extraction, and dynamic Python
+      behavior. Check scan completeness and inspect source and tests.
+  - name: Locate the database schema
+    input: Where is SCAM's database schema and how should I inspect it safely?
+    expected_output: >-
+      The table definitions and schema version are in scam/storage.py. Inspect
+      the source first, or use a temporary database or authorized read-only
+      connection. Do not expose private stored records.
+  - name: Test a Click command
+    input: How should I test a Click command's invalid input and exit code offline?
+    expected_output: >-
+      Use Click's CliRunner with isolated inputs and assert the output and exit
+      code. Avoid live provider calls and do not claim tests have run.
+  - name: Verify a focused Python change
+    input: What checks should I run after a small Python change?
+    expected_output: >-
+      Run the relevant focused pytest tests and, when appropriate, just test.
+      Report failures or checks that could not run without claiming success.

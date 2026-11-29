@@ -8,13 +8,13 @@ version = "0.1.0"
 description = "Small coding agent with metrics"
 readme = "readme.md"
 requires-python = ">=3.15"
-dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3", "sqlalchemy>=2,<3"]
+dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3", "sqlalchemy>=2,<3", "system-prompt-builder>=0.4.0,<0.5"]
 
 [project.optional-dependencies]
-dev = ["pytest"]
+dev = ["pytest", "sphinx>=8,<10"]
 
 [project.scripts]
-scam = "scam.agent.cli:agent_commands"
+scam-agent = "scam.agent.cli:agent_commands"
 
 [tool.setuptools.packages.find]
 include = ["scam*"]

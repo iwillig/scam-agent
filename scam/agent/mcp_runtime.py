@@ -1,6 +1,7 @@
 """Manage MCP sessions for a synchronous agent run."""
 
 import asyncio
+import json
 import threading
 from concurrent.futures import Future
 from contextlib import AsyncExitStack
@@ -75,8 +76,14 @@ class MCPRuntime:
             adapter.call(name, action.get("arguments", {})), self._loop
         )
         try:
-            output = future.result(timeout=60)
-            return {"output": output, "returncode": 0, "exception_info": ""}
+            server_name = name[len("mcp__"):].split("__", 1)[0]
+            output = future.result(timeout=self.servers[server_name].get("timeout", 60))
+            try:
+                payload = json.loads(output)
+            except (TypeError, ValueError):
+                payload = None  # The bounded output can be truncated JSON.
+            is_error = isinstance(payload, dict) and payload.get("isError") is True
+            return {"output": output, "returncode": 1 if is_error else 0, "exception_info": ""}
         except Exception as exc:
             future.cancel()
             return {

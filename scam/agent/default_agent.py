@@ -38,6 +38,8 @@ TRAJECTORY_FORMAT = (
 class AgentConfig:
     system_template: str = DEFAULT_SYSTEM_TEMPLATE
     """Template for the system message (the first message)."""
+    system_prompt_name: str = "default"
+    """Display label for the configured system prompt."""
     instance_template: str = DEFAULT_INSTANCE_TEMPLATE
     """Template for the first user message specifying the task."""
     step_limit: int = 0

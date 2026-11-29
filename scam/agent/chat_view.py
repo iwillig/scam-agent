@@ -110,14 +110,18 @@ class AgentChat(App):
         Binding("ctrl+c", "stop_or_quit", "Stop / quit", priority=True),
     ]
 
-    def __init__(self, agent, storage=None, resumed_session=None):
+    def __init__(self, agent, storage=None, resumed_session=None, initial_task=None, initial_result=None, initial_error=None):
         super().__init__()
         self.agent = agent
         self.storage = storage
         self.session_id = resumed_session
+        self.saved_prompt_unknown = resumed_session is not None and initial_task is None
         self.busy = False
         self.has_turn = resumed_session is not None
-        self.failed = False
+        self.failed = initial_error is not None or (initial_result is not None and initial_result.get("exit_status") != "Submitted")
+        self.initial_task = initial_task
+        self.initial_result = initial_result
+        self.initial_error = initial_error
         self.stop_event = threading.Event()
 
     def compose(self) -> ComposeResult:
@@ -133,14 +137,30 @@ class AgentChat(App):
         config = getattr(getattr(self.agent, "model", None), "config", None)
         model = getattr(config, "model_name", None) or "default model"
         mode = "saved" if self.storage is not None else "in-memory"
-        return f"{cwd} · {model} · {mode}"
+        agent_config = getattr(self.agent, "config", None)
+        prompt = "saved session (unknown)" if self.saved_prompt_unknown else getattr(agent_config, "system_prompt_name", "default")
+        return f"{cwd} · {model} · prompt: {_display_text(prompt, 120)} · {mode}"
 
     def on_mount(self):
         mode = "saved locally" if self.storage is not None else "in-memory"
         self.query_one("#conversation", RichLog).write(
             f"SCAM · {mode} session\nTools run without approval and can access local files and environment variables."
         )
-        if self.session_id:
+        if self.initial_task is not None:
+            log = self.query_one("#conversation", RichLog)
+            log.write(Text(f"> {self.initial_task}", style="bold"))
+            if self.initial_error is not None:
+                log.write(f"Error: {self.initial_error}. Use /new to start again.")
+            elif self.initial_result is not None:
+                status = self.initial_result.get("exit_status", "Unknown")
+                if self.initial_result.get("submission"):
+                    log.write("SCAM:")
+                    log.write(Markdown(self.initial_result["submission"]))
+                if status != "Submitted":
+                    log.write(f"Turn ended: {status}. Use /new to start again.")
+                if self.initial_result.get("cleanup_warning"):
+                    log.write(f"Warning: {self.initial_result['cleanup_warning']}")
+        elif self.session_id:
             log = self.query_one("#conversation", RichLog)
             log.write(f"Resumed session {self.session_id}")
             for message in getattr(self.agent, "messages", []):
@@ -202,6 +222,8 @@ class AgentChat(App):
             self.has_turn = False
             self.failed = False
             self.session_id = None
+            self.saved_prompt_unknown = False
+            self.query_one("#footer", Static).update(self._footer_text())
             log.write("[New session; context resets on the next request]")
             self.query_one("#status", Static).update("New session · Tools run without approval")
         elif command == "/sessions":
@@ -210,7 +232,7 @@ class AgentChat(App):
             else:
                 for row in self.storage.list_sessions()[:20]:
                     log.write(f"{row['id']}  {row['status']}  {row['cwd']}")
-                log.write("Resume a completed session with scam chat --resume ID.")
+                log.write("Resume a completed session with scam-agent chat --resume ID.")
         elif command == "/session":
             mode = f"saved as {self.session_id}" if self.session_id else "in memory only"
             if not self.has_turn and not self.failed:

@@ -21,7 +21,7 @@ def load_config_file(path=None, *, cwd=None):
             data = {}
     except yaml.YAMLError as exc:
         raise ValueError(f"Invalid SCAM configuration: {exc}") from exc
-    if not isinstance(data, dict) or set(data) - {"version", "agents", "default_agent", "llm"}:
+    if not isinstance(data, dict) or set(data) - {"version", "agents", "default_agent", "llm", "mcpServers"}:
         raise ValueError("scam.yml must contain only recognized fields")
     version = data.get("version", 1)
     if type(version) is not int or version != 1:
@@ -50,8 +50,25 @@ def load_config_file(path=None, *, cwd=None):
         normalized_logging["database"] = str((path.parent / Path(database).expanduser()).absolute())
     output = {"llm": {"logging": normalized_logging}, "agents": {}}
     from scam.agent_config import normalize_config, validate_project_agent
+    from scam.mcp_config import normalize_servers
+    shared = data.get("mcpServers", {})
+    normalize_servers(shared)
     for name in agents:
         agent = normalize_config({"agents": agents}, path=path, agent_name=name)
+        overrides = agent.get("mcp_servers", {})
+        if not isinstance(overrides, dict):
+            raise ValueError(f"agents.{name}.mcp_servers must be a mapping")
+        merged = deepcopy(shared)
+        for server, override in overrides.items():
+            if isinstance(override, dict) and server in merged and set(override) <= {"enabled", "exposure", "description"}:
+                merged[server] = dict(merged[server]) | override
+            else:
+                merged[server] = override
+        normalized_servers = normalize_servers(merged)
+        if normalized_servers:
+            agent["mcp_servers"] = normalized_servers
+        else:
+            agent.pop("mcp_servers", None)
         validate_project_agent(agent, name=name)
         output["agents"][name] = agent
     default = data.get("default_agent")
