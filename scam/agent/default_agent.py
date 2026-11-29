@@ -68,6 +68,8 @@ class DefaultAgent:
         self.model = model
         self.env = env
         self.extra_template_vars: dict = {}
+        self.project_instructions: list[tuple[str, str]] = []
+        self.message_sink = None
         self.logger = logging.getLogger("scam.agent")
         self.cost = 0.0
         self.n_calls = 0
@@ -99,6 +101,8 @@ class DefaultAgent:
     def add_messages(self, *messages: dict) -> list[dict]:
         self.logger.debug(messages)
         self.messages.extend(messages)
+        if self.message_sink is not None:
+            self.message_sink(self.messages)
         return list(messages)
 
     def handle_uncaught_exception(self, e: Exception) -> list[dict]:
@@ -165,7 +169,13 @@ class DefaultAgent:
                         result["cleanup_warning"] = warning
         return result
 
-    def _run(self, task: str = "", **kwargs) -> dict:
+    def _run(self, task: str = "", *, continue_session: bool = False, **kwargs) -> dict:
+        if continue_session:
+            if not self.messages or self.messages[-1].get("extra", {}).get("exit_status") != "Submitted":
+                raise ValueError("Only a successfully submitted session can be continued")
+            self.add_messages(self.model.format_message(role="user", content=task))
+            self.n_consecutive_format_errors = 0
+            return self._run_loop()
         self.extra_template_vars = {"task": task, **kwargs}
         self.messages = []
         self.cost = 0.0
@@ -177,13 +187,19 @@ class DefaultAgent:
         self.add_messages(
             self.model.format_message(
                 role="system",
-                content=self._render_template(self.config.system_template),
+                content=self._render_template(self.config.system_template) + "".join(
+                    f"\n\nProject instructions ({path}):\n{text}"
+                    for path, text in self.project_instructions
+                ),
             ),
             self.model.format_message(
                 role="user",
                 content=self._render_template(self.config.instance_template),
             ),
         )
+        return self._run_loop()
+
+    def _run_loop(self) -> dict:
         while True:
             try:
                 self.step()
@@ -270,6 +286,9 @@ class DefaultAgent:
     def on_action_start(self, action: dict) -> None:
         """Hook called when an action begins execution."""
 
+    def on_action_result(self, action: dict, result: dict) -> None:
+        """Hook called after an action returns, including unsuccessful results."""
+
     def execute_actions(self, message: dict) -> list[dict]:
         """Execute actions and return the added observation messages."""
         if message.get("extra", {}).get("native_final"):
@@ -290,6 +309,20 @@ class DefaultAgent:
 
         def execute(action):
             self.on_action_start(action)
+            try:
+                result = execute_action(action)
+            except InterruptAgentFlow:
+                raise
+            except Exception as exc:
+                self.on_action_result(action, {
+                    "returncode": 1, "output": "",
+                    "exception_info": f"{type(exc).__name__}: {exc}",
+                })
+                raise
+            self.on_action_result(action, result)
+            return result
+
+        def execute_action(action):
             if (
                 "tool" in action
                 and getattr(

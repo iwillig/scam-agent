@@ -15,6 +15,7 @@ jinja2 = "*"
 pydantic = ">=2,<3"
 rich = "*"
 pyyaml = "*"
+sqlalchemy = "<3,>=2"
 
 [dev-packages]
 pytest = "*"

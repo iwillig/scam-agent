@@ -125,6 +125,8 @@ class LlmModelConfig:
     """An llm model id or alias. None uses the llm library's default model."""
     protocol: str = "shell"
     """Use legacy fenced shell commands or native LLM tool calls."""
+    api_key_env: str | None = None
+    """Name of an environment variable containing the provider API key."""
     model_options: dict[str, Any] = field(default_factory=dict)
     """Options passed to llm's prompt() call, e.g. temperature."""
     input_cost_per_mtok: float = 0.0
@@ -147,10 +149,20 @@ class LlmModel:
             raise ValueError("retry_attempts must be a positive integer")
         if self.config.protocol not in {"shell", "native"}:
             raise ValueError("model protocol must be 'shell' or 'native'")
+        if self.config.api_key_env is not None and (
+            not isinstance(self.config.api_key_env, str)
+            or not self.config.api_key_env.strip()
+        ):
+            raise ValueError("api_key_env must be a nonempty environment variable name")
         self.native_tools = []
         self.stream_callback = None
         self._log_database = None
         self._model = llm.get_model(self.config.model_name)
+        # LLM's OpenAI-compatible models ignore explicit keys unless needs_key
+        # is set, even when their endpoint requires authentication.
+        if self.config.api_key_env and isinstance(self._model, llm.KeyModel):
+            if self._model.needs_key is None:
+                self._model.needs_key = self.config.api_key_env
         self.reset()
 
     def configure_log_database(self, path):
@@ -183,12 +195,38 @@ class LlmModel:
     def reset(self):
         """Start a fresh conversation, e.g. for a new agent run."""
         self._conversation = self._model.conversation()
+        self._restored_responses = 0
+
+    def export_conversation(self):
+        """Return the provider-aware LLM message chain after a completed call."""
+        if self._conversation.responses:
+            last = self._conversation.responses[-1]
+            chain = [*last.prompt.messages, *last._messages_now()]
+        else:
+            chain = self._conversation.loaded_messages or []
+        return [message.to_dict() for message in chain]
+
+    def restore_conversation(self, chain, response_count):
+        from llm.parts import Message
+
+        self.reset()
+        self._conversation.loaded_messages = [Message.from_dict(item) for item in chain]
+        self._restored_responses = response_count
 
     def query(self, messages: list[dict], **kwargs) -> dict:
         system, prompt = extract_prompt(
-            messages, len(self._conversation.responses)
+            messages, self._restored_responses + len(self._conversation.responses)
         )
         options = self.config.model_options | kwargs
+        if self.config.api_key_env is not None:
+            if "key" in options:
+                raise ValueError("key cannot be supplied when api_key_env is configured")
+            key = os.environ.get(self.config.api_key_env)
+            if not key:
+                raise ValueError(
+                    f"Environment variable {self.config.api_key_env} is not set or is empty"
+                )
+            options["key"] = key
         if self.config.protocol == "native":
             options = options | {"tools": self.native_tools}
             results = []

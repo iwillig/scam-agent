@@ -22,6 +22,104 @@ def agent_commands(ctx, config_path):
         raise click.ClickException(str(exc)) from exc
 
 
+@agent_commands.group(name="eval")
+def eval_commands():
+    """Run and compare trusted local task suites."""
+
+
+@eval_commands.command(name="run")
+@click.argument("suite", type=click.Path(exists=True, path_type=Path))
+@click.option("--agent", "agent_name", default=None)
+@click.pass_context
+def eval_run(ctx, suite, agent_name):
+    import json
+    from scam.evaluation import run_suite
+    from scam.storage import Storage
+    try:
+        _, config = select_agent(ctx.obj["scam"], agent_name)
+        result = run_suite(suite, config)
+        run_id = Storage().save_evaluation(result)
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(json.dumps({"run_id": run_id, **result}, indent=2))
+    if not all(case["passed"] for case in result["cases"]):
+        raise click.exceptions.Exit(1)
+
+
+@eval_commands.command(name="compare")
+@click.argument("before")
+@click.argument("after")
+def eval_compare(before, after):
+    import json
+    from sqlalchemy.exc import NoResultFound
+    from scam.evaluation import compare_runs
+    from scam.storage import Storage
+    try:
+        storage = Storage()
+        comparison = compare_runs(storage.get_evaluation(before), storage.get_evaluation(after))
+    except (ValueError, OSError, NoResultFound) as exc:
+        raise click.ClickException(str(exc) or "Evaluation run not found") from exc
+    click.echo(json.dumps(comparison, indent=2))
+
+
+@agent_commands.command(name="chat")
+@click.option("--agent", "agent_name", default=None, help="Named agent to use.")
+@click.option("-m", "--model", "model_name", default=None, help="Override the model ID.")
+@click.option("--cwd", default=None, help="Working directory for commands.")
+@click.option("--resume", "resume_id", default=None, help="Resume a safely completed session by ID.")
+@click.pass_context
+def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
+    """Start or resume a locally saved full-screen conversation."""
+    from scam.agent.chat_view import AgentChat
+    from scam.agent.environments import LocalEnvironment
+    from scam.agent.interactive import InteractiveAgent
+    from scam.storage import Storage
+    from scam.instructions import load_project_instructions
+
+    try:
+        project = ctx.obj["scam"]
+        _, config = select_agent(project, agent_name, model_override=model_name)
+        # Persist chat in SCAM's database, not a second LLM log.
+        config["scam"] = {"llm": {"logging": {"enabled": False}}}
+        if model_name:
+            config["model"]["model_name"] = model_name
+        if cwd is not None:
+            config["environment"]["cwd"] = cwd
+        # Do not write a separate batch trajectory for chat.
+        config["agent"]["output_path"] = None
+        agent = build_agent(config)
+        if not isinstance(agent.env, LocalEnvironment):
+            raise ValueError("Chat currently requires a local environment")
+        if not isinstance(agent, InteractiveAgent):
+            raise ValueError("Chat requires the interactive agent class")
+        agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    try:
+        storage = Storage()
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(f"Cannot open session database: {exc}") from exc
+    if resume_id:
+        try:
+            saved = storage.get_session(resume_id)
+            record = saved["record"]
+            if saved["status"] != "Submitted" or not record.get("conversation"):
+                raise ValueError("Only safely completed sessions with a saved model conversation can be resumed")
+            current_cwd = Path(agent.env.config.cwd or os.getcwd()).resolve()
+            if Path(saved["cwd"]).resolve() != current_cwd:
+                raise ValueError("Session working directory does not match; use --cwd")
+            if saved["model"] != (getattr(agent.model.config, "model_name", None) or "default"):
+                raise ValueError("Session model does not match; select the original model")
+            agent.messages = record["messages"]
+            agent.n_calls = record.get("model_calls", 0)
+            agent.cost = record.get("cost", 0)
+            count = sum(m.get("role") == "assistant" for m in agent.messages)
+            agent.model.restore_conversation(record["conversation"], count)
+        except (KeyError, ValueError, TypeError, AttributeError) as exc:
+            raise click.ClickException(f"Cannot resume session: {exc}") from exc
+    AgentChat(agent, storage=storage, resumed_session=resume_id).run()
+
+
 @agent_commands.command(name="run")
 @click.option(
     "-t", "--task", required=True, help="The task for the agent to solve."

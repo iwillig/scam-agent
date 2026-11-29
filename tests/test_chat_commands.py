@@ -1,0 +1,64 @@
+import asyncio
+
+from textual.widgets import RichLog
+
+from scam.agent.chat_view import AgentChat
+
+
+class Agent:
+    n_calls = 0
+
+    def __init__(self):
+        self.calls = []
+
+    def run(self, task, **kwargs):
+        self.calls.append((task, kwargs["continue_session"]))
+        self.n_calls += 1
+        return {"exit_status": "Submitted", "submission": "done"}
+
+
+def test_commands_are_local_and_reset_context():
+    async def exercise():
+        agent = Agent()
+        app = AgentChat(agent)
+        async with app.run_test(size=(80, 24)) as pilot:
+            async def submit(value):
+                app.query_one("#prompt").value = value
+                await pilot.press("enter")
+                for _ in range(100):
+                    await pilot.pause(0.01)
+                    if not app.busy:
+                        break
+                assert not app.busy
+
+            await submit("/session")
+            await submit("/help")
+            await submit("/does-not-exist")
+            await submit("first task")
+            await submit("/session")
+            await submit("/new")
+            await submit("/session")
+            await submit("second task")
+            log = "\n".join(line.text for line in app.query_one(RichLog).lines)
+            assert "Commands: /help" in log
+            assert "Unknown command: /does-not-exist" in log
+            assert "model calls: 1" in log
+            assert "no model calls" in log
+            assert agent.calls == [("first task", False), ("second task", False)]
+            assert not app.query("Header")
+            assert not app.query("Footer")
+            assert "in-memory" in str(app.query_one("#footer").render())
+            assert app.query_one("#prompt").region.y < app.query_one("#footer").region.y
+    asyncio.run(exercise())
+
+
+def test_exit_and_quit_commands():
+    async def exercise(command):
+        app = AgentChat(Agent())
+        async with app.run_test() as pilot:
+            app.query_one("#prompt").value = command
+            await pilot.press("enter")
+            await pilot.pause()
+            assert not app.is_running
+    for command in ("/exit", "/quit"):
+        asyncio.run(exercise(command))

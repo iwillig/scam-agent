@@ -29,6 +29,7 @@ class InteractiveAgent(DefaultAgent):
         self._progress_omitted = False
         self._reset_usage()
         self.progress_sink = None
+        self.tool_result_sink = None
         self.stop_event = None
         self.tool_call_count = 0
         self._tool_count_lock = threading.Lock()
@@ -102,10 +103,15 @@ class InteractiveAgent(DefaultAgent):
         return f"{self._usage_totals[key]:,}{suffix}"
 
     def on_action_start(self, action: dict) -> None:
+        self._check_stopped()
         with self._tool_count_lock:
             self.tool_call_count += 1
             if self.progress_sink is not None:
                 self._emit(f"[tools] calls: {self.tool_call_count}")
+
+    def on_action_result(self, action: dict, result: dict) -> None:
+        if self.tool_result_sink is not None:
+            self.tool_result_sink(action, result)
 
     def run(self, task: str = "", **kwargs) -> dict:
         self.tool_call_count = 0
@@ -148,6 +154,8 @@ class InteractiveAgent(DefaultAgent):
         self._show_usage(message.get("extra", {}))
         self._check_stopped()
         for action in message.get("extra", {}).get("actions", []):
+            if self.tool_result_sink is not None:
+                continue
             if self.progress_sink is None and self._displayed_actions >= 30:
                 if not self._progress_omitted:
                     self._emit("[Further tool progress omitted]")

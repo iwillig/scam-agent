@@ -1,0 +1,18 @@
+version: 1
+default_agent: hf-glm
+agents:
+  hf-glm:
+    agent:
+      step_limit: 10000
+      wall_time_limit_seconds: 300
+    environment:
+      environment_class: local
+      timeout: 30
+    model:
+      model_name: hf-glm-5.3-flash
+      api_key_env: HF_TOKEN
+      protocol: native
+    tools:
+      read: {}
+      edit: {}
+      bash: {}

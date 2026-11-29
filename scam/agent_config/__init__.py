@@ -217,6 +217,8 @@ def validate_project_agent(config: dict, *, name: str) -> None:
         raise ValueError(
             f"agents.{name}.model.protocol must be shell or native"
         )
+    if model.get("api_key_env") is not None and not model["api_key_env"].strip():
+        raise ValueError(f"agents.{name}.model.api_key_env must be nonempty")
     if "retry_attempts" in model and (
         type(model["retry_attempts"]) is not int or model["retry_attempts"] < 1
     ):
