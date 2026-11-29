@@ -19,6 +19,10 @@ The principal agent sections are:
   top-level ``mcpServers`` mapping. See :doc:`mcp`.
 * ``prompts`` and ``limits``: convenience mappings normalized into the agent
   configuration. ``prompts.system_file`` resolves relative to the YAML file.
+* ``system_prompt``: experimental SPB catalog reference for native-protocol
+  agents. It cannot be combined with a legacy system prompt.
+* ``project_instructions``: optional boolean controlling ``AGENTS.md`` loading
+  for every run mode. Omit it for the legacy chat-only default.
 
 Protocols
 ---------
@@ -46,10 +50,29 @@ a cost limit is not a reliable spending cap without prices and usage. Check
 provider billing independently. Chat limits cover the session, including idle
 time.
 
+Named system prompts (experimental)
+-----------------------------------
+
+The named-prompt integration currently requires an unreleased SPB resolver; it
+is not supported by the published SPB 0.4 package. For local development only,
+configure a catalog in the ``.spb`` directory next to ``scam.yml`` and set an
+agent's ``system_prompt`` to its catalog key. Use ``scam_agent`` as the SPB
+harness and ``model.protocol: native``. SPB source entries may fetch Git skills;
+artifact entries require a matching manifest hash. A matching hash does not
+prove the prompt's author. Treat both catalogs and prompt content as trusted.
+
+``scam-agent prompt list`` and ``scam-agent prompt inspect NAME`` inspect the
+catalog without rendering, reading artifacts or fetching skills. Inspection
+shows variable names but not values. New sessions resolve a prompt; continued
+sessions retain the stored conversation. Evaluation suites resolve a named
+prompt once per suite. Source and artifact content is literal, not Jinja.
+
 Project instructions
 --------------------
 
 Chat loads ``AGENTS.md`` from the workspace and each ancestor, outermost first,
 and shows the paths at startup. Each file is limited to 50,000 characters.
 Instructions enter the model's system context; only use trusted projects.
-This discovery currently applies to chat, not automatically to batch runs.
+When ``project_instructions`` is omitted, discovery applies to chat, not
+ordinary batch runs. Set it to ``true`` or ``false`` for consistent behavior
+across run modes. A new session reloads the applicable instructions.

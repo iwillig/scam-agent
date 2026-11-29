@@ -4,6 +4,7 @@ See https://mini-swe-agent.com/latest/advanced/control_flow/ for a visual
 explanation of the loop this file implements.
 """
 
+import hashlib
 import json
 import logging
 import time
@@ -40,6 +41,10 @@ class AgentConfig:
     """Template for the system message (the first message)."""
     system_prompt_name: str = "default"
     """Display label for the configured system prompt."""
+    system_template_path: str | None = None
+    system_prompt_ref: str | None = None
+    system_prompt_root: str | None = None
+    project_instructions_enabled: bool | None = None
     instance_template: str = DEFAULT_INSTANCE_TEMPLATE
     """Template for the first user message specifying the task."""
     step_limit: int = 0
@@ -71,6 +76,10 @@ class DefaultAgent:
         self.env = env
         self.extra_template_vars: dict = {}
         self.project_instructions: list[tuple[str, str]] = []
+        self.frozen_system_prompt = None
+        self.resolved_system_prompt = None
+        self.active_mcp_tools = []
+        self.prompt_provenance = None
         self.message_sink = None
         self.logger = logging.getLogger("scam.agent")
         self.cost = 0.0
@@ -126,6 +135,8 @@ class DefaultAgent:
         result = None
         primary_error = None
         try:
+            if not kwargs.get("continue_session", False):
+                self._prepare_system_prompt()
             for provider in self.tool_providers:
                 if start_run := getattr(provider, "start_run", None):
                     start_run()
@@ -138,6 +149,7 @@ class DefaultAgent:
                     )
                     == "native"
                 ):
+                    self.active_mcp_tools = list(runtime.tools) if runtime else []
                     self.model.native_tools = (
                         self.builtin_tools.tools
                         + [
@@ -171,6 +183,25 @@ class DefaultAgent:
                         result["cleanup_warning"] = warning
         return result
 
+    def _prepare_system_prompt(self):
+        if self.config.system_prompt_ref:
+            from scam.system_prompts import resolve_system_prompt
+
+            self.resolved_system_prompt = self.frozen_system_prompt or resolve_system_prompt(
+                self.config.system_prompt_root, self.config.system_prompt_ref,
+                getattr(self.model.config, "protocol", "shell"),
+            )
+        else:
+            self.resolved_system_prompt = None
+        if self.config.project_instructions_enabled is not None:
+            from scam.instructions import load_project_instructions
+            import os
+
+            cwd = getattr(self.env.config, "cwd", None) or os.getcwd()
+            self.project_instructions = (
+                load_project_instructions(cwd)
+                if self.config.project_instructions_enabled else []
+            )
     def _run(self, task: str = "", *, continue_session: bool = False, **kwargs) -> dict:
         if continue_session:
             if not self.messages or self.messages[-1].get("extra", {}).get("exit_status") != "Submitted":
@@ -189,7 +220,14 @@ class DefaultAgent:
         self.add_messages(
             self.model.format_message(
                 role="system",
-                content=self._render_template(self.config.system_template) + "".join(
+                content=(
+                    self.resolved_system_prompt.content
+                    if self.resolved_system_prompt is not None
+                    else self._render_template(
+                        Path(self.config.system_template_path).read_text(encoding="utf-8")
+                        if self.config.system_template_path else self.config.system_template
+                    )
+                ) + "".join(
                     f"\n\nProject instructions ({path}):\n{text}"
                     for path, text in self.project_instructions
                 ),
@@ -199,7 +237,36 @@ class DefaultAgent:
                 content=self._render_template(self.config.instance_template),
             ),
         )
+        system_text = self.messages[0]["content"]
+        resolved = self.resolved_system_prompt
+        self.prompt_provenance = {
+            "version": 1,
+            "reference": getattr(resolved, "catalog_name", None),
+            "mode": getattr(resolved, "mode", "legacy"),
+            "prompt_sha256": getattr(resolved, "sha256", None),
+            "system_sha256": hashlib.sha256(system_text.encode("utf-8")).hexdigest(),
+            "harness": getattr(resolved, "harness", None),
+            "spb_version": getattr(resolved, "spb_version", None),
+            "model": getattr(getattr(self.model, "config", None), "model_name", None),
+            "protocol": getattr(getattr(self.model, "config", None), "protocol", None),
+            "builtin_tools": sorted(tool.name for tool in self.builtin_tools.tools),
+            "mcp_tools": sorted(tool.name for tool in self.active_mcp_tools),
+            "tool_schema_sha256": self._tool_schema_hash(),
+        }
         return self._run_loop()
+
+    def _tool_schema_hash(self):
+        if getattr(getattr(self.model, "config", None), "protocol", None) != "native":
+            return None
+        tools = getattr(self.model, "native_tools", None)
+        if tools is None:
+            return None
+        schemas = sorted(
+            ({"name": tool.name, "parameters": tool.input_schema} for tool in tools),
+            key=lambda item: item["name"],
+        )
+        encoded = json.dumps(schemas, sort_keys=True, separators=(",", ":"))
+        return hashlib.sha256(encoded.encode("utf-8")).hexdigest()
 
     def _run_loop(self) -> dict:
         while True:
@@ -397,6 +464,7 @@ class DefaultAgent:
                 "started_at_unix": self._start_time,
                 "elapsed_seconds": max(0.0, time.time() - self._start_time),
                 "outcome": last_extra.get("exit_status") or None,
+                "prompt_provenance": self.prompt_provenance,
                 "model_calls": self.n_calls,
                 "usage": {"input": total_usage("input"), "output": total_usage("output")},
                 "estimated_cost": self.cost if prices_known and total_usage("input") is not None and total_usage("output") is not None else None,

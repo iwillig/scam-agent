@@ -11,7 +11,7 @@ def find_config(cwd=None):
                  if (p / "scam.yml").is_file()), None)
 
 
-def load_config_file(path=None, *, cwd=None):
+def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
     path = Path(path).resolve() if path is not None else find_config(cwd)
     if path is None:
         return {"llm": {"logging": {"enabled": False}}}
@@ -54,7 +54,10 @@ def load_config_file(path=None, *, cwd=None):
     shared = data.get("mcpServers", {})
     normalize_servers(shared)
     for name in agents:
-        agent = normalize_config({"agents": agents}, path=path, agent_name=name)
+        agent = normalize_config(
+            {"agents": agents}, path=path, agent_name=name,
+            defer_prompt_files=defer_prompt_files,
+        )
         overrides = agent.get("mcp_servers", {})
         if not isinstance(overrides, dict):
             raise ValueError(f"agents.{name}.mcp_servers must be a mapping")

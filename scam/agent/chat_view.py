@@ -138,7 +138,12 @@ class AgentChat(App):
         model = getattr(config, "model_name", None) or "default model"
         mode = "saved" if self.storage is not None else "in-memory"
         agent_config = getattr(self.agent, "config", None)
-        prompt = "saved session (unknown)" if self.saved_prompt_unknown else getattr(agent_config, "system_prompt_name", "default")
+        saved = getattr(self.agent, "prompt_provenance", None) or {}
+        prompt = (
+            saved.get("reference") or "saved session (unknown)"
+            if self.saved_prompt_unknown
+            else getattr(agent_config, "system_prompt_name", "default")
+        )
         return f"{cwd} · {model} · prompt: {_display_text(prompt, 120)} · {mode}"
 
     def on_mount(self):
@@ -253,6 +258,16 @@ class AgentChat(App):
                 self.session_id, "running", {"messages": messages}
             )
         try:
+            if (
+                not self.has_turn
+                and hasattr(self.agent, "project_instructions")
+                and getattr(getattr(self.agent, "config", None), "project_instructions_enabled", None) is None
+            ):
+                from scam.instructions import load_project_instructions
+
+                environment = getattr(getattr(self.agent, "env", None), "config", None)
+                cwd = getattr(environment, "cwd", None) or os.getcwd()
+                self.agent.project_instructions = load_project_instructions(cwd)
             result = self.agent.run(task, continue_session=self.has_turn)
             event = TurnFinished(result=result)
         except Exception as exc:
@@ -307,6 +322,7 @@ class AgentChat(App):
                     "model_calls": getattr(self.agent, "n_calls", 0),
                     "cost": getattr(self.agent, "cost", 0),
                     "conversation": export() if export and status == "Submitted" else None,
+                    "prompt_provenance": getattr(self.agent, "prompt_provenance", None),
                 })
             except Exception as exc:
                 log.write(f"Session save failed; the last turn may not be recoverable: {exc}")

@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 import click
+import yaml
 from rich.console import Console
 
 from scam.agent_config import build_agent
@@ -17,9 +18,60 @@ from scam.config import load_config_file, select_agent
 def agent_commands(ctx, config_path):
     """Run a configurable coding agent."""
     try:
-        ctx.ensure_object(dict)["scam"] = load_config_file(config_path)
+        state = ctx.ensure_object(dict)
+        state["config_path"] = config_path
+        state["scam"] = load_config_file(
+            config_path, defer_prompt_files=ctx.invoked_subcommand in {"chat", "prompt"}
+        )
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+@agent_commands.group(name="prompt")
+def prompt_commands():
+    """Inspect the local SPB prompt catalog without rendering."""
+
+
+@prompt_commands.command(name="list")
+@click.pass_context
+def prompt_list(ctx):
+    """List configured prompt references without network access."""
+    from scam.config import find_config
+    from spb.catalog import list_catalog
+
+    config_path = ctx.obj.get("config_path") or find_config()
+    root = Path(config_path).resolve().parent if config_path else Path.cwd()
+    try:
+        entries = list_catalog(root)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    for entry in entries:
+        click.echo(f"{entry.name}\t{entry.kind}")
+
+
+@prompt_commands.command(name="inspect")
+@click.argument("name")
+@click.pass_context
+def prompt_inspect(ctx, name):
+    """Show a catalog entry without rendering or reading artifacts."""
+    import json
+    from scam.config import find_config
+    from spb.catalog import list_catalog
+
+    config_path = ctx.obj.get("config_path") or find_config()
+    root = Path(config_path).resolve().parent if config_path else Path.cwd()
+    try:
+        entry = next((item for item in list_catalog(root) if item.name == name), None)
+    except (OSError, ValueError, yaml.YAMLError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    if entry is None:
+        raise click.ClickException(f"Unknown catalog prompt: {name}")
+    click.echo(json.dumps({
+        "name": entry.name, "kind": entry.kind, "prompt": str(entry.prompt),
+        "harness": entry.harness,
+        "manifest": str(entry.manifest) if entry.manifest else None,
+        "variable_names": [key for key, _ in entry.variables],
+    }, indent=2))
 
 
 @agent_commands.group(name="eval")
@@ -92,7 +144,8 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
             raise ValueError("Chat currently requires a local environment")
         if not isinstance(agent, InteractiveAgent):
             raise ValueError("Chat requires the interactive agent class")
-        agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+        if not resume_id and agent.config.project_instructions_enabled is None:
+            agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     try:
@@ -111,6 +164,7 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
             if saved["model"] != (getattr(agent.model.config, "model_name", None) or "default"):
                 raise ValueError("Session model does not match; select the original model")
             agent.messages = record["messages"]
+            agent.prompt_provenance = record.get("prompt_provenance")
             agent.n_calls = record.get("model_calls", 0)
             agent.cost = record.get("cost", 0)
             count = sum(m.get("role") == "assistant" for m in agent.messages)
@@ -131,7 +185,8 @@ def _run_then_chat(agent, task):
     if not isinstance(agent, InteractiveAgent) or not isinstance(agent.env, LocalEnvironment):
         raise click.ClickException("--interactive requires the interactive agent class and a local environment")
     try:
-        agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+        if agent.config.project_instructions_enabled is None:
+            agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
         storage = Storage()
         session_id = storage.start_session(
             agent.env.config.cwd or os.getcwd(),
@@ -158,6 +213,7 @@ def _run_then_chat(agent, task):
             "model_calls": agent.n_calls,
             "cost": agent.cost,
             "conversation": export() if export and status == "Submitted" else None,
+            "prompt_provenance": agent.prompt_provenance,
         })
     except Exception as exc:
         # The task has already run. Do not replay it or hide the storage failure.

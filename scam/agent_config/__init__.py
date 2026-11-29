@@ -29,7 +29,7 @@ def load_config(path: Path | str, *, agent_name: str | None = None) -> dict:
 
 
 def normalize_config(
-    config: dict, *, path: Path | str, agent_name=None
+    config: dict, *, path: Path | str, agent_name=None, defer_prompt_files=False
 ) -> dict:
     """Normalize a named agent from project configuration."""
     if not isinstance(config, dict):
@@ -61,6 +61,8 @@ def normalize_config(
             "limits",
             "tools",
             "mcp_servers",
+            "system_prompt",
+            "project_instructions",
         }
         if unknown:
             raise ValueError(
@@ -98,6 +100,22 @@ def normalize_config(
                 if target in agent_options:
                     raise ValueError(f"Duplicate prompt setting: {target}")
                 agent_options[target] = prompts[key]
+        reference = selected.get("system_prompt")
+        if reference is not None:
+            if not isinstance(reference, str) or not reference.strip():
+                raise ValueError("system_prompt must be a nonempty catalog name")
+            if "system_template" in agent_options or "system_template_path" in agent_options:
+                raise ValueError("Set only one system prompt source")
+            agent_options["system_prompt_ref"] = reference
+            agent_options["system_prompt_root"] = str(Path(path).resolve().parent)
+            agent_options["system_prompt_name"] = reference
+        policy = selected.get("project_instructions")
+        if policy is not None:
+            if type(policy) is not bool:
+                raise ValueError("project_instructions must be a boolean")
+            agent_options["project_instructions_enabled"] = policy
+        config.pop("system_prompt", None)
+        config.pop("project_instructions", None)
         config["agent"] = agent_options
     elif agent_name is not None:
         raise ValueError("--agent requires a named agents configuration")
@@ -116,7 +134,10 @@ def normalize_config(
         agent.setdefault("system_prompt_name", f"file: {template_path.name}")
         if not template_path.is_absolute():
             template_path = Path(path).resolve().parent / template_path
-        agent["system_template"] = template_path.read_text(encoding="utf-8")
+        if defer_prompt_files:
+            agent["system_template_path"] = str(template_path)
+        else:
+            agent["system_template"] = template_path.read_text(encoding="utf-8")
     elif "system_template" in agent:
         agent.setdefault("system_prompt_name", "custom inline")
     return config
@@ -220,6 +241,8 @@ def validate_project_agent(config: dict, *, name: str) -> None:
         raise ValueError(
             f"agents.{name}.model.protocol must be shell or native"
         )
+    if agent.get("system_prompt_ref") and model.get("protocol", "shell") != "native":
+        raise ValueError(f"agents.{name}: named system prompts require native protocol")
     if model.get("api_key_env") is not None and not model["api_key_env"].strip():
         raise ValueError(f"agents.{name}.model.api_key_env must be nonempty")
     if "retry_attempts" in model and (

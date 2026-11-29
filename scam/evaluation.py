@@ -35,6 +35,16 @@ def load_suite(path):
 def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
     import shutil
     suite, base = load_suite(path)
+    agent_options = config.get("agent", {})
+    frozen_prompt = None
+    if agent_options.get("system_prompt_ref"):
+        from scam.system_prompts import resolve_system_prompt
+
+        frozen_prompt = resolve_system_prompt(
+            agent_options.get("system_prompt_root"),
+            agent_options["system_prompt_ref"],
+            config.get("model", {}).get("protocol", "shell"),
+        )
     results = []
     for case in suite["cases"]:
         with tempfile.TemporaryDirectory(prefix="scam-eval-") as temp:
@@ -44,6 +54,8 @@ def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
             options["environment"] = {"environment_class": "local", "cwd": str(workspace), "timeout": 30}
             options.setdefault("agent", {})["output_path"] = None
             agent = agent_factory(options)
+            if frozen_prompt is not None:
+                agent.frozen_system_prompt = frozen_prompt
             try:
                 outcome = agent.run(case["task"])
                 status = outcome.get("exit_status", "Unknown")
@@ -57,8 +69,23 @@ def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
                             "check_returncode": check_code, "check_output": detail,
                             "model_calls": getattr(agent, "n_calls", None),
                             "estimated_cost": getattr(agent, "cost", None),
-                            "messages": getattr(agent, "messages", [])})
+                            "messages": getattr(agent, "messages", []),
+                            "prompt_provenance": getattr(agent, "prompt_provenance", None)})
     return {"version": 1, "suite": str(Path(path).resolve()), "cases": results}
+
+
+def _provenance_warnings(left, right):
+    if not left or not right:
+        return ["Prompt provenance is missing from one or both runs."]
+    fields = ("reference", "mode", "prompt_sha256", "system_sha256", "model",
+              "protocol", "builtin_tools", "mcp_tools", "tool_schema_sha256")
+    warnings = []
+    for field in fields:
+        if left.get(field) is None or right.get(field) is None:
+            warnings.append(f"{field} is unknown in one or both runs.")
+        elif left[field] != right[field]:
+            warnings.append(f"{field} differs between runs.")
+    return warnings
 
 
 def compare_runs(before, after):
@@ -69,5 +96,10 @@ def compare_runs(before, after):
              "model_calls_before": left.get(name, {}).get("model_calls"),
              "model_calls_after": right.get(name, {}).get("model_calls"),
              "estimated_cost_before": left.get(name, {}).get("estimated_cost"),
-             "estimated_cost_after": right.get(name, {}).get("estimated_cost")}
+             "estimated_cost_after": right.get(name, {}).get("estimated_cost"),
+             "prompt_before": left.get(name, {}).get("prompt_provenance"),
+             "prompt_after": right.get(name, {}).get("prompt_provenance"),
+             "provenance_warnings": _provenance_warnings(
+                 left.get(name, {}).get("prompt_provenance"),
+                 right.get(name, {}).get("prompt_provenance"))}
             for name in sorted(left.keys() | right.keys())]
