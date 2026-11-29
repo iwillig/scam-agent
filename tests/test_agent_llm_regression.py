@@ -25,8 +25,7 @@ class Conversation:
             "invalid response"
             if len(self.responses) == 0
             else (
-                "```mswea_bash_command\n"
-                "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\n```"
+                "```mswea_bash_command\necho COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT\n```"
             )
         )
         response = Response(content)
@@ -40,9 +39,7 @@ class Backend:
 
 
 def test_real_model_recovers_from_malformed_response(monkeypatch):
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend()
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend())
     model = LlmModel(retry_attempts=1)
     agent = DefaultAgent(model, LocalEnvironment())
     result = agent.run("finish")

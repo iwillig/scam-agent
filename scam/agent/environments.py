@@ -24,11 +24,7 @@ SUBMIT_SENTINEL = "COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"
 def check_finished(output: dict):
     """Raise Submitted if the output indicates task completion."""
     lines = output.get("output", "").lstrip().splitlines(keepends=True)
-    if (
-        lines
-        and lines[0].strip() == SUBMIT_SENTINEL
-        and output["returncode"] == 0
-    ):
+    if lines and lines[0].strip() == SUBMIT_SENTINEL and output["returncode"] == 0:
         submission = "".join(lines[1:])
         raise Submitted(
             {
@@ -52,9 +48,7 @@ def _exception_output(e: Exception) -> dict[str, Any]:
     return {
         "output": raw_output,
         "returncode": -1,
-        "exception_info": (
-            f"An error occurred while executing the command: {e}"
-        ),
+        "exception_info": (f"An error occurred while executing the command: {e}"),
         "extra": {"exception_type": type(e).__name__, "exception": str(e)},
     }
 
@@ -69,9 +63,7 @@ class LocalEnvironmentConfig:
 class LocalEnvironment:
     """Executes bash commands directly on the local machine. No isolation."""
 
-    def __init__(
-        self, *, config_class: type = LocalEnvironmentConfig, **kwargs
-    ):
+    def __init__(self, *, config_class: type = LocalEnvironmentConfig, **kwargs):
         self.config = config_class(**kwargs)
 
     def execute(
@@ -110,8 +102,7 @@ class LocalEnvironment:
                 "config": {
                     "environment": config_as_dict(self.config),
                     "environment_type": (
-                        f"{self.__class__.__module__}."
-                        f"{self.__class__.__name__}"
+                        f"{self.__class__.__module__}.{self.__class__.__name__}"
                     ),
                 }
             }
@@ -158,9 +149,7 @@ def _run(
         process.wait(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        os.killpg(
-            process.pid, signal.SIGKILL
-        ) if os.name == "posix" else process.kill()
+        os.killpg(process.pid, signal.SIGKILL) if os.name == "posix" else process.kill()
         process.wait()
     reader.join(timeout=1 if timed_out else timeout)
     incomplete = reader.is_alive()
@@ -169,9 +158,7 @@ def _run(
         stdout += "\n[output incomplete: pipe still open]"
     if timed_out:
         raise subprocess.TimeoutExpired(command, timeout, output=stdout)
-    return subprocess.CompletedProcess(
-        command, process.returncode, stdout=stdout
-    )
+    return subprocess.CompletedProcess(command, process.returncode, stdout=stdout)
 
 
 @dataclass
@@ -224,9 +211,7 @@ class DockerEnvironment:
             "sleep",
             self.config.container_timeout,
         ]
-        self.logger.debug(
-            "Starting container with command: %s", shlex.join(cmd)
-        )
+        self.logger.debug("Starting container with command: %s", shlex.join(cmd))
         result = subprocess.run(
             cmd,
             capture_output=True,
@@ -278,8 +263,7 @@ class DockerEnvironment:
                 "config": {
                     "environment": config_as_dict(self.config),
                     "environment_type": (
-                        f"{self.__class__.__module__}."
-                        f"{self.__class__.__name__}"
+                        f"{self.__class__.__module__}.{self.__class__.__name__}"
                     ),
                 }
             }

@@ -12,16 +12,27 @@ class BlockingModel:
         self.release = threading.Event()
         self.calls = 0
 
-    def reset(self): pass
-    def format_message(self, **kwargs): return kwargs
-    def get_template_vars(self): return {}
-    def serialize(self): return {}
+    def reset(self):
+        pass
+
+    def format_message(self, **kwargs):
+        return kwargs
+
+    def get_template_vars(self):
+        return {}
+
+    def serialize(self):
+        return {}
 
     def query(self, messages):
         self.calls += 1
         self.started.set()
         assert self.release.wait(5)
-        return {"role": "assistant", "content": "", "extra": {"actions": [{"command": "touch should-not-exist"}]}}
+        return {
+            "role": "assistant",
+            "content": "",
+            "extra": {"actions": [{"command": "touch should-not-exist"}]},
+        }
 
 
 def test_stop_waits_for_model_and_prevents_next_tool(tmp_path):
@@ -47,15 +58,21 @@ def test_stop_between_serial_tools(tmp_path):
     agent = InteractiveAgent(model, LocalEnvironment(cwd=str(tmp_path)))
     agent.stop_event = threading.Event()
     executed = []
+
     def execute(action):
         executed.append(action["command"])
         agent.stop_event.set()
         return {"output": "", "returncode": 0, "exception_info": ""}
+
     agent.env.execute = execute
     import pytest
+
     from scam.agent.exceptions import UserInterruption
+
     with pytest.raises(UserInterruption):
-        agent.execute_actions({"extra": {"actions": [{"command": "first"}, {"command": "second"}]}})
+        agent.execute_actions(
+            {"extra": {"actions": [{"command": "first"}, {"command": "second"}]}}
+        )
     assert executed == ["first"]
 
 
@@ -87,4 +104,5 @@ def test_ctrl_c_requests_stop_and_requires_new_session(tmp_path):
             await pilot.press("enter")
             await pilot.pause()
             assert not app.failed
+
     asyncio.run(exercise())

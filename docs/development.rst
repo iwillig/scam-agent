@@ -3,14 +3,18 @@ Development
 
 The project provides `just <https://just.systems/>`_ recipes that use Pipenv.
 From the repository root, install the locked development dependencies and the
-editable application, then run the offline tests::
+editable application, then run the quality checks::
 
    just setup
-   just test
+   just check
 
-Use ``just --list`` to see the available recipes. The equivalent commands are
-``pipenv sync --dev``, ``pipenv run pip install -e .``, and
-``pipenv run pytest -q``. The Pipfile also defines a ``scam-agent`` script,
+``just check`` runs lint, formatting checks, and the offline tests. Use
+``just lint``, ``just format-check``, or ``just test`` to run one check.
+``just format`` formats Python files in place. GitHub Actions runs lint,
+formatting checks, and tests on pushes and pull requests.
+
+Use ``just --list`` to see the available recipes. ``just setup`` runs
+``pipenv sync --dev`` and installs the project in editable mode. The Pipfile also defines a ``scam-agent`` script,
 so ``pipenv run scam-agent --help`` runs the local ``python -m scam`` entry
 point. The distributable console script is defined separately in
 ``pyproject.toml``.

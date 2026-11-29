@@ -8,9 +8,9 @@ def test_read_edit_and_shell(tmp_path):
     tools = BuiltinTools(LocalEnvironment(cwd=str(tmp_path)))
     assert (
         "two"
-        in tools.execute(
-            {"tool": "read", "arguments": {"path": "a.txt", "offset": 2}}
-        )["output"]
+        in tools.execute({"tool": "read", "arguments": {"path": "a.txt", "offset": 2}})[
+            "output"
+        ]
     )
     assert (
         tools.execute(
@@ -28,9 +28,9 @@ def test_read_edit_and_shell(tmp_path):
     assert path.read_text() == "one\nthree\n"
     assert (
         "ok"
-        in tools.execute(
-            {"tool": "bash", "arguments": {"command": "echo ok"}}
-        )["output"]
+        in tools.execute({"tool": "bash", "arguments": {"command": "echo ok"}})[
+            "output"
+        ]
     )
 
 
@@ -41,9 +41,7 @@ def test_read_large_line_is_bounded_without_read_text(tmp_path, monkeypatch):
     monkeypatch.setattr(
         Path,
         "read_text",
-        lambda *a, **kw: (_ for _ in ()).throw(
-            AssertionError("unbounded read")
-        ),
+        lambda *a, **kw: (_ for _ in ()).throw(AssertionError("unbounded read")),
     )
     tools = BuiltinTools(LocalEnvironment(cwd=str(tmp_path)))
     result = tools.execute({"tool": "read", "arguments": {"path": "large"}})
@@ -72,9 +70,7 @@ def test_read_edit_reject_escape_and_ambiguous_edits(tmp_path):
     (root / "a.txt").write_text("same same")
     tools = BuiltinTools(LocalEnvironment(cwd=str(root)))
     assert (
-        tools.execute({"tool": "read", "arguments": {"path": "link"}})[
-            "returncode"
-        ]
+        tools.execute({"tool": "read", "arguments": {"path": "link"}})["returncode"]
         != 0
     )
     assert (

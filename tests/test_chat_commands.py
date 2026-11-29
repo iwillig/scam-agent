@@ -23,6 +23,7 @@ def test_commands_are_local_and_reset_context():
         agent = Agent()
         app = AgentChat(agent)
         async with app.run_test(size=(80, 24)) as pilot:
+
             async def submit(value):
                 app.query_one("#prompt").value = value
                 await pilot.press("enter")
@@ -50,6 +51,7 @@ def test_commands_are_local_and_reset_context():
             assert not app.query("Footer")
             assert "in-memory" in str(app.query_one("#footer").render())
             assert app.query_one("#prompt").region.y < app.query_one("#footer").region.y
+
     asyncio.run(exercise())
 
 
@@ -59,13 +61,18 @@ def test_prompt_label_and_resumed_session_reset():
         agent.config = SimpleNamespace(system_prompt_name="file: project-assistant.md")
         app = AgentChat(agent, resumed_session="saved")
         async with app.run_test(size=(120, 24)) as pilot:
-            assert "prompt: saved session (unknown)" in str(app.query_one("#footer").render())
+            assert "prompt: saved session (unknown)" in str(
+                app.query_one("#footer").render()
+            )
             app.query_one("#prompt").value = "/new"
             await pilot.press("enter")
             await pilot.pause()
-            assert "prompt: file: project-assistant.md" in str(app.query_one("#footer").render())
+            assert "prompt: file: project-assistant.md" in str(
+                app.query_one("#footer").render()
+            )
         assert "prompt: file: project-assistant.md" in AgentChat(agent)._footer_text()
         assert "prompt: default" in AgentChat(Agent())._footer_text()
+
     asyncio.run(exercise())
 
 
@@ -77,5 +84,6 @@ def test_exit_and_quit_commands():
             await pilot.press("enter")
             await pilot.pause()
             assert not app.is_running
+
     for command in ("/exit", "/quit"):
         asyncio.run(exercise(command))

@@ -12,17 +12,15 @@ from scam.agent.supervised import SupervisedAgent
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")
 def test_textual_ctrl_c_stops_supervised_worker(tmp_path):
     import asyncio
+
     from scam.agent.live_view import AgentLiveView
 
     started = tmp_path / "started"
     script = tmp_path / "worker.py"
     script.write_text(
-        "import pathlib,sys,time\n"
-        "pathlib.Path(sys.argv[1]).touch()\ntime.sleep(60)\n"
+        "import pathlib,sys,time\npathlib.Path(sys.argv[1]).touch()\ntime.sleep(60)\n"
     )
-    agent = SupervisedAgent(
-        {}, command=[sys.executable, str(script), str(started)]
-    )
+    agent = SupervisedAgent({}, command=[sys.executable, str(script), str(started)])
 
     async def run():
         app = AgentLiveView(agent, "task")
@@ -38,9 +36,7 @@ def test_textual_ctrl_c_stops_supervised_worker(tmp_path):
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
-            assert (
-                app.return_value["result"]["exit_status"] == "UserInterruption"
-            )
+            assert app.return_value["result"]["exit_status"] == "UserInterruption"
             assert time.monotonic() - now < 3
 
     try:
@@ -130,9 +126,7 @@ class Model:
         ):
             time.sleep(0.05)
         assert started.exists(), "agent did not start"
-        while (
-            b"Ctrl+C: stop now" not in captured and time.monotonic() < deadline
-        ):
+        while b"Ctrl+C: stop now" not in captured and time.monotonic() < deadline:
             time.sleep(0.05)
         assert b"Ctrl+C: stop now" in captured, "live view did not render"
         now = time.monotonic()
@@ -198,9 +192,7 @@ def test_force_stop_interrupts_blocked_worker(tmp_path):
         "import pathlib, sys, time\n"
         "pathlib.Path(sys.argv[1]).write_text('started')\ntime.sleep(60)\n"
     )
-    agent = SupervisedAgent(
-        {}, command=[sys.executable, str(script), str(started)]
-    )
+    agent = SupervisedAgent({}, command=[sys.executable, str(script), str(started)])
     result = []
     thread = threading.Thread(target=lambda: result.append(agent.run("task")))
     thread.start()
@@ -229,8 +221,7 @@ def test_force_stop_attempts_docker_cleanup(tmp_path):
     started = tmp_path / "started"
     script = tmp_path / "worker.py"
     script.write_text(
-        "import pathlib,sys,time\n"
-        "pathlib.Path(sys.argv[1]).touch()\ntime.sleep(60)\n"
+        "import pathlib,sys,time\npathlib.Path(sys.argv[1]).touch()\ntime.sleep(60)\n"
     )
     agent = SupervisedAgent(
         {
@@ -274,9 +265,7 @@ child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"],
 pathlib.Path(sys.argv[1]).write_text(str(child.pid))
 time.sleep(60)
 """)
-    agent = SupervisedAgent(
-        {}, command=[sys.executable, str(script), str(started)]
-    )
+    agent = SupervisedAgent({}, command=[sys.executable, str(script), str(started)])
     thread = threading.Thread(target=lambda: agent.run("task"))
     thread.start()
     try:

@@ -1,4 +1,5 @@
 """Discovery and validation of SCAM configuration."""
+
 from copy import deepcopy
 from pathlib import Path
 
@@ -7,8 +8,14 @@ import yaml
 
 def find_config(cwd=None):
     directory = Path(cwd or Path.cwd()).resolve()
-    return next((p / "scam.yml" for p in (directory, *directory.parents)
-                 if (p / "scam.yml").is_file()), None)
+    return next(
+        (
+            p / "scam.yml"
+            for p in (directory, *directory.parents)
+            if (p / "scam.yml").is_file()
+        ),
+        None,
+    )
 
 
 def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
@@ -21,7 +28,13 @@ def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
             data = {}
     except yaml.YAMLError as exc:
         raise ValueError(f"Invalid SCAM configuration: {exc}") from exc
-    if not isinstance(data, dict) or set(data) - {"version", "agents", "default_agent", "llm", "mcpServers"}:
+    if not isinstance(data, dict) or set(data) - {
+        "version",
+        "agents",
+        "default_agent",
+        "llm",
+        "mcpServers",
+    }:
         raise ValueError("scam.yml must contain only recognized fields")
     version = data.get("version", 1)
     if type(version) is not int or version != 1:
@@ -29,7 +42,9 @@ def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
     if "agents" in data and "version" not in data:
         raise ValueError("version: 1 is required when defining agents")
     agents = data.get("agents", {})
-    if not isinstance(agents, dict) or any(not isinstance(n, str) or not n for n in agents):
+    if not isinstance(agents, dict) or any(
+        not isinstance(n, str) or not n for n in agents
+    ):
         raise ValueError("agents must be a mapping of nonempty names")
     llm = data.get("llm", {})
     if not isinstance(llm, dict) or set(llm) - {"logging"}:
@@ -47,15 +62,20 @@ def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
         raise ValueError("llm.logging.database is required when logging is enabled")
     normalized_logging = {"enabled": enabled}
     if database:
-        normalized_logging["database"] = str((path.parent / Path(database).expanduser()).absolute())
+        normalized_logging["database"] = str(
+            (path.parent / Path(database).expanduser()).absolute()
+        )
     output = {"llm": {"logging": normalized_logging}, "agents": {}}
     from scam.agent_config import normalize_config, validate_project_agent
     from scam.mcp_config import normalize_servers
+
     shared = data.get("mcpServers", {})
     normalize_servers(shared)
     for name in agents:
         agent = normalize_config(
-            {"agents": agents}, path=path, agent_name=name,
+            {"agents": agents},
+            path=path,
+            agent_name=name,
             defer_prompt_files=defer_prompt_files,
         )
         overrides = agent.get("mcp_servers", {})
@@ -63,7 +83,11 @@ def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
             raise ValueError(f"agents.{name}.mcp_servers must be a mapping")
         merged = deepcopy(shared)
         for server, override in overrides.items():
-            if isinstance(override, dict) and server in merged and set(override) <= {"enabled", "exposure", "description"}:
+            if (
+                isinstance(override, dict)
+                and server in merged
+                and set(override) <= {"enabled", "exposure", "description"}
+            ):
                 merged[server] = dict(merged[server]) | override
             else:
                 merged[server] = override
@@ -90,6 +114,8 @@ def select_agent(project, name=None, *, model_override=None):
         raise ValueError(f"Unknown agent: {name}")
     config = deepcopy(project["agents"][name])
     model = config["model"]
-    if model.get("model_class", "llm") == "llm" and not (model_override or model.get("model_name")):
+    if model.get("model_class", "llm") == "llm" and not (
+        model_override or model.get("model_name")
+    ):
         raise ValueError(f"agents.{name}.model.model_name or --model is required")
     return name, config

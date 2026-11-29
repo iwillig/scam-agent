@@ -25,9 +25,7 @@ class MCPRuntime:
         self.adapters = {}
         self._loop = None
         self._stop = None
-        self._thread = threading.Thread(
-            target=self._run, name="scam-mcp", daemon=True
-        )
+        self._thread = threading.Thread(target=self._run, name="scam-mcp", daemon=True)
         self._thread.start()
         try:
             self._ready.result(timeout=60)
@@ -50,9 +48,7 @@ class MCPRuntime:
         self._stop = asyncio.Event()
         async with AsyncExitStack() as stack:
             for name, config in self.servers.items():
-                connection = await stack.enter_async_context(
-                    MCPConnection(config)
-                )
+                connection = await stack.enter_async_context(MCPConnection(config))
                 adapter = MCPToolAdapter(name, connection)
                 tools = await adapter.discover()
                 self.tools.extend(tools)
@@ -76,14 +72,18 @@ class MCPRuntime:
             adapter.call(name, action.get("arguments", {})), self._loop
         )
         try:
-            server_name = name[len("mcp__"):].split("__", 1)[0]
+            server_name = name[len("mcp__") :].split("__", 1)[0]
             output = future.result(timeout=self.servers[server_name].get("timeout", 60))
             try:
                 payload = json.loads(output)
-            except (TypeError, ValueError):
+            except TypeError, ValueError:
                 payload = None  # The bounded output can be truncated JSON.
             is_error = isinstance(payload, dict) and payload.get("isError") is True
-            return {"output": output, "returncode": 1 if is_error else 0, "exception_info": ""}
+            return {
+                "output": output,
+                "returncode": 1 if is_error else 0,
+                "exception_info": "",
+            }
         except Exception as exc:
             future.cancel()
             return {

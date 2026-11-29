@@ -16,9 +16,10 @@ pydantic = ">=2,<3"
 rich = "*"
 pyyaml = "*"
 sqlalchemy = "<3,>=2"
-system-prompt-builder = ">=0.4.0,<0.5"
+system-prompt-builder = "==0.5.0rc1"
 
 [dev-packages]
+ruff = "==0.17.6"
 pytest = "*"
 sphinx = "<10,>=8"
 

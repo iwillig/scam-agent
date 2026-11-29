@@ -1,4 +1,5 @@
 """Load workspace instructions from AGENTS.md files in ancestor directories."""
+
 from pathlib import Path
 
 

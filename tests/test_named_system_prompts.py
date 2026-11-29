@@ -4,7 +4,6 @@ import pytest
 from click.testing import CliRunner
 
 from scam.agent.cli import agent_commands
-
 from scam.agent.default_agent import DefaultAgent
 from scam.agent.environments import LocalEnvironment
 from scam.config import load_config_file
@@ -45,7 +44,11 @@ agents:
     config.write_text(config.read_text() + "    prompts: {system: inline}\n")
     with pytest.raises(ValueError, match="one system prompt source"):
         load_config_file(config)
-    config.write_text(config.read_text().replace("    prompts: {system: inline}\n", "").replace("protocol: native", "protocol: shell"))
+    config.write_text(
+        config.read_text()
+        .replace("    prompts: {system: inline}\n", "")
+        .replace("protocol: native", "protocol: shell")
+    )
     with pytest.raises(ValueError, match="named system prompts require native"):
         load_config_file(config)
 
@@ -64,7 +67,9 @@ def test_prompt_catalog_inspection_is_static(tmp_path):
     result = runner.invoke(agent_commands, ["--config", str(config), "prompt", "list"])
     assert result.exit_code == 0, result.output
     assert "live\tsource" in result.output
-    result = runner.invoke(agent_commands, ["--config", str(config), "prompt", "inspect", "live"])
+    result = runner.invoke(
+        agent_commands, ["--config", str(config), "prompt", "inspect", "live"]
+    )
     assert result.exit_code == 0, result.output
     assert "token" in result.output and "private" not in result.output
     assert not (spb / "prompts").exists()
@@ -86,13 +91,18 @@ agents:
 
 def test_literal_prompt_is_refreshed_only_for_new_sessions(tmp_path, monkeypatch):
     calls = []
+
     def resolve(root, name, protocol):
         calls.append((root, name, protocol))
         return SimpleNamespace(content="Literal {{ task }} {% if x %}")
+
     monkeypatch.setattr("scam.system_prompts.resolve_system_prompt", resolve)
     agent = DefaultAgent(
-        Model(), LocalEnvironment(cwd=str(tmp_path)), system_prompt_ref="live",
-        system_prompt_root=str(tmp_path), instance_template="{{ task }}",
+        Model(),
+        LocalEnvironment(cwd=str(tmp_path)),
+        system_prompt_ref="live",
+        system_prompt_root=str(tmp_path),
+        instance_template="{{ task }}",
     )
     agent.run("first")
     assert agent.messages[0]["content"] == "Literal {{ task }} {% if x %}"
@@ -106,9 +116,12 @@ def test_literal_prompt_is_refreshed_only_for_new_sessions(tmp_path, monkeypatch
 def test_bad_prompt_fails_before_starting_tools(tmp_path, monkeypatch):
     def reject(*_):
         raise ValueError("invalid prompt")
+
     monkeypatch.setattr("scam.system_prompts.resolve_system_prompt", reject)
     agent = DefaultAgent(
-        Model(), LocalEnvironment(cwd=str(tmp_path)), system_prompt_ref="bad",
+        Model(),
+        LocalEnvironment(cwd=str(tmp_path)),
+        system_prompt_ref="bad",
         system_prompt_root=str(tmp_path),
     )
     events = []
@@ -127,8 +140,11 @@ def test_project_instructions_refresh_for_new_run(tmp_path, monkeypatch):
     instructions = tmp_path / "AGENTS.md"
     instructions.write_text("First instruction.")
     agent = DefaultAgent(
-        Model(), LocalEnvironment(cwd=str(tmp_path)), system_prompt_ref="live",
-        system_prompt_root=str(tmp_path), project_instructions_enabled=True,
+        Model(),
+        LocalEnvironment(cwd=str(tmp_path)),
+        system_prompt_ref="live",
+        system_prompt_root=str(tmp_path),
+        project_instructions_enabled=True,
         instance_template="{{ task }}",
     )
     agent.run("one")
@@ -144,10 +160,9 @@ def test_project_instructions_refresh_for_new_run(tmp_path, monkeypatch):
 
 
 def test_real_spb_source_and_artifact(tmp_path):
-    pytest.importorskip("spb.resolution", reason="requires unreleased SPB resolver")
+    import yaml
     from spb.manifest import build_manifest
     from spb.rendering import render_prompt
-    import yaml
 
     spb = tmp_path / ".spb"
     (spb / "prompts").mkdir(parents=True)
@@ -165,20 +180,25 @@ def test_real_spb_source_and_artifact(tmp_path):
     )
     rendered = render_prompt(tmp_path, prompt, harness="scam_agent")
     (spb / "artifact.md").write_text(rendered.content)
-    (spb / "artifact.yaml").write_text(yaml.safe_dump(
-        build_manifest(prompt, "scam_agent", rendered)
-    ))
+    (spb / "artifact.yaml").write_text(
+        yaml.safe_dump(build_manifest(prompt, "scam_agent", rendered))
+    )
     for name in ("live", "release"):
         agent = DefaultAgent(
-            Model(), LocalEnvironment(cwd=str(tmp_path)), system_prompt_ref=name,
-            system_prompt_root=str(tmp_path), instance_template="{{ task }}",
+            Model(),
+            LocalEnvironment(cwd=str(tmp_path)),
+            system_prompt_ref=name,
+            system_prompt_root=str(tmp_path),
+            instance_template="{{ task }}",
         )
         agent.run("example")
         assert "{% if x %}" in agent.messages[0]["content"]
         assert agent.prompt_provenance["reference"] == name
     (spb / "artifact.md").write_text("tampered")
     agent = DefaultAgent(
-        Model(), LocalEnvironment(cwd=str(tmp_path)), system_prompt_ref="release",
+        Model(),
+        LocalEnvironment(cwd=str(tmp_path)),
+        system_prompt_ref="release",
         system_prompt_root=str(tmp_path),
     )
     with pytest.raises(ValueError, match="hash mismatch"):

@@ -138,9 +138,7 @@ class InteractiveAgent(DefaultAgent):
         previous_callback = getattr(self.model, "stream_callback", None)
         if has_stream_callback:
             self.model.stream_callback = lambda source, text: (
-                None
-                if source == "reset"
-                else self._emit(f"[model:{source}] {text}")
+                None if source == "reset" else self._emit(f"[model:{source}] {text}")
             )
         try:
             message = super().query()
@@ -164,9 +162,7 @@ class InteractiveAgent(DefaultAgent):
             tool = str(action.get("tool", "bash")).replace("\n", " ")[:60]
             args = action.get("arguments", {})
             path = args.get("path") if isinstance(args, dict) else None
-            detail = (
-                f" {str(path).replace(chr(10), ' ')[:120]}" if path else ""
-            )
+            detail = f" {str(path).replace(chr(10), ' ')[:120]}" if path else ""
             self._emit(f"[tool] {tool}{detail}", color="cyan")
             self._displayed_actions += 1
         return message

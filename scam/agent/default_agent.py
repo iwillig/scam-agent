@@ -30,9 +30,7 @@ from scam.agent.prompts import (
 )
 from scam.agent.serialize import config_as_dict, recursive_merge
 
-TRAJECTORY_FORMAT = (
-    "mini-swe-agent-1.1"  # compatible with mini-swe-agent's inspector
-)
+TRAJECTORY_FORMAT = "mini-swe-agent-1.1"  # compatible with mini-swe-agent's inspector
 
 
 @dataclass
@@ -64,9 +62,7 @@ class AgentConfig:
 
 
 class DefaultAgent:
-    def __init__(
-        self, model, env, *, config_class: type = AgentConfig, **kwargs
-    ):
+    def __init__(self, model, env, *, config_class: type = AgentConfig, **kwargs):
         """See AgentConfig for permitted keyword arguments."""
         self.config = config_class(**kwargs)
         if self.config.max_parallel_tools < 1:
@@ -144,9 +140,7 @@ class DefaultAgent:
                 start()
             with self.mcp_runtime or nullcontext() as runtime:
                 if (
-                    getattr(
-                        getattr(self.model, "config", None), "protocol", None
-                    )
+                    getattr(getattr(self.model, "config", None), "protocol", None)
                     == "native"
                 ):
                     self.active_mcp_tools = list(runtime.tools) if runtime else []
@@ -187,25 +181,37 @@ class DefaultAgent:
         if self.config.system_prompt_ref:
             from scam.system_prompts import resolve_system_prompt
 
-            self.resolved_system_prompt = self.frozen_system_prompt or resolve_system_prompt(
-                self.config.system_prompt_root, self.config.system_prompt_ref,
-                getattr(self.model.config, "protocol", "shell"),
+            self.resolved_system_prompt = (
+                self.frozen_system_prompt
+                or resolve_system_prompt(
+                    self.config.system_prompt_root,
+                    self.config.system_prompt_ref,
+                    getattr(self.model.config, "protocol", "shell"),
+                )
             )
         else:
             self.resolved_system_prompt = None
         if self.config.project_instructions_enabled is not None:
-            from scam.instructions import load_project_instructions
             import os
+
+            from scam.instructions import load_project_instructions
 
             cwd = getattr(self.env.config, "cwd", None) or os.getcwd()
             self.project_instructions = (
                 load_project_instructions(cwd)
-                if self.config.project_instructions_enabled else []
+                if self.config.project_instructions_enabled
+                else []
             )
+
     def _run(self, task: str = "", *, continue_session: bool = False, **kwargs) -> dict:
         if continue_session:
-            if not self.messages or self.messages[-1].get("extra", {}).get("exit_status") != "Submitted":
-                raise ValueError("Only a successfully submitted session can be continued")
+            if (
+                not self.messages
+                or self.messages[-1].get("extra", {}).get("exit_status") != "Submitted"
+            ):
+                raise ValueError(
+                    "Only a successfully submitted session can be continued"
+                )
             self.add_messages(self.model.format_message(role="user", content=task))
             self.n_consecutive_format_errors = 0
             return self._run_loop()
@@ -224,10 +230,14 @@ class DefaultAgent:
                     self.resolved_system_prompt.content
                     if self.resolved_system_prompt is not None
                     else self._render_template(
-                        Path(self.config.system_template_path).read_text(encoding="utf-8")
-                        if self.config.system_template_path else self.config.system_template
+                        Path(self.config.system_template_path).read_text(
+                            encoding="utf-8"
+                        )
+                        if self.config.system_template_path
+                        else self.config.system_template
                     )
-                ) + "".join(
+                )
+                + "".join(
                     f"\n\nProject instructions ({path}):\n{text}"
                     for path, text in self.project_instructions
                 ),
@@ -383,10 +393,14 @@ class DefaultAgent:
             except InterruptAgentFlow:
                 raise
             except Exception as exc:
-                self.on_action_result(action, {
-                    "returncode": 1, "output": "",
-                    "exception_info": f"{type(exc).__name__}: {exc}",
-                })
+                self.on_action_result(
+                    action,
+                    {
+                        "returncode": 1,
+                        "output": "",
+                        "exception_info": f"{type(exc).__name__}: {exc}",
+                    },
+                )
                 raise
             self.on_action_result(action, result)
             return result
@@ -394,19 +408,13 @@ class DefaultAgent:
         def execute_action(action):
             if (
                 "tool" in action
-                and getattr(
-                    getattr(self.model, "config", None), "protocol", None
-                )
+                and getattr(getattr(self.model, "config", None), "protocol", None)
                 == "native"
             ):
-                if action["tool"] in {
-                    tool.name for tool in self.builtin_tools.tools
-                }:
+                if action["tool"] in {tool.name for tool in self.builtin_tools.tools}:
                     return self.builtin_tools.execute(action)
                 for provider in self.tool_providers:
-                    if action["tool"] in {
-                        tool.name for tool in provider.tools
-                    }:
+                    if action["tool"] in {tool.name for tool in provider.tools}:
                         return provider.execute(action)
                 if self.mcp_runtime:
                     return self.mcp_runtime.execute(action)
@@ -454,10 +462,18 @@ class DefaultAgent:
 
         def total_usage(key):
             values = [u.get(key) for u in usages]
-            return (sum(values) if len(values) == self.n_calls and values
-                    and all(type(v) is int for v in values) else None)
+            return (
+                sum(values)
+                if len(values) == self.n_calls
+                and values
+                and all(type(v) is int for v in values)
+                else None
+            )
 
-        prices_known = bool(getattr(model_config, "input_cost_per_mtok", 0) and getattr(model_config, "output_cost_per_mtok", 0))
+        prices_known = bool(
+            getattr(model_config, "input_cost_per_mtok", 0)
+            and getattr(model_config, "output_cost_per_mtok", 0)
+        )
         agent_data = {
             "scam_record": {
                 "version": 1,
@@ -466,8 +482,15 @@ class DefaultAgent:
                 "outcome": last_extra.get("exit_status") or None,
                 "prompt_provenance": self.prompt_provenance,
                 "model_calls": self.n_calls,
-                "usage": {"input": total_usage("input"), "output": total_usage("output")},
-                "estimated_cost": self.cost if prices_known and total_usage("input") is not None and total_usage("output") is not None else None,
+                "usage": {
+                    "input": total_usage("input"),
+                    "output": total_usage("output"),
+                },
+                "estimated_cost": self.cost
+                if prices_known
+                and total_usage("input") is not None
+                and total_usage("output") is not None
+                else None,
             },
             "info": {
                 "model_stats": {
@@ -477,8 +500,7 @@ class DefaultAgent:
                 "config": {
                     "agent": config_as_dict(self.config),
                     "agent_type": (
-                        f"{self.__class__.__module__}."
-                        f"{self.__class__.__name__}"
+                        f"{self.__class__.__module__}.{self.__class__.__name__}"
                     ),
                 },
                 "exit_status": last_extra.get("exit_status", ""),

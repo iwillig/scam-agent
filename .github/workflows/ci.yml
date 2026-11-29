@@ -1,0 +1,29 @@
+name: Python CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.15"
+      - name: Install Pipenv
+        run: python -m pip install pipenv
+      - name: Install Just
+        uses: extractions/setup-just@v2
+      - name: Install dependencies
+        run: just setup
+      - name: Lint
+        run: just lint
+      - name: Check formatting
+        run: just format-check
+      - name: Test
+        run: just test

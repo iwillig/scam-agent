@@ -15,8 +15,7 @@ class BuiltinTools:
             llm.Tool(
                 name="read",
                 description=(
-                    "Read a UTF-8 file in the workspace with optional "
-                    "line range."
+                    "Read a UTF-8 file in the workspace with optional line range."
                 ),
                 input_schema={
                     "type": "object",
@@ -47,9 +46,7 @@ class BuiltinTools:
             ),
             llm.Tool(
                 name="bash",
-                description=(
-                    "Run a shell command in the execution environment."
-                ),
+                description=("Run a shell command in the execution environment."),
                 input_schema={
                     "type": "object",
                     "properties": {"command": {"type": "string"}},
@@ -63,12 +60,8 @@ class BuiltinTools:
 
     def _path(self, value):
         if not isinstance(self.environment, LocalEnvironment):
-            raise ValueError(
-                "read and edit currently require the local environment"
-            )
-        root = Path(self.environment.config.cwd or os.getcwd()).resolve(
-            strict=True
-        )
+            raise ValueError("read and edit currently require the local environment")
+        root = Path(self.environment.config.cwd or os.getcwd()).resolve(strict=True)
         path = (root / value).resolve(strict=True)
         if not path.is_relative_to(root):
             raise ValueError("Path is outside the workspace")
@@ -83,9 +76,7 @@ class BuiltinTools:
             if not isinstance(args, dict):
                 raise ValueError("Arguments must be an object")
             if name == "bash":
-                if set(args) != {"command"} or not isinstance(
-                    args["command"], str
-                ):
+                if set(args) != {"command"} or not isinstance(args["command"], str):
                     raise ValueError("bash requires a command string")
                 return self.environment.execute({"command": args["command"]})
             if name == "read":
@@ -103,9 +94,7 @@ class BuiltinTools:
                     or offset < 1
                     or limit < 1
                 ):
-                    raise ValueError(
-                        "offset and limit must be positive integers"
-                    )
+                    raise ValueError("offset and limit must be positive integers")
                 parts = []
                 size = 0
                 line = 1
@@ -134,8 +123,7 @@ class BuiltinTools:
                     or not args["old_text"]
                 ):
                     raise ValueError(
-                        "edit requires path, nonempty old_text, "
-                        "and new_text strings"
+                        "edit requires path, nonempty old_text, and new_text strings"
                     )
                 path = self._path(args["path"])
                 with path.open("r", encoding="utf-8", newline="") as file:
@@ -143,9 +131,7 @@ class BuiltinTools:
                 if text.count(args["old_text"]) != 1:
                     raise ValueError("old_text must match exactly once")
                 with path.open("w", encoding="utf-8", newline="") as file:
-                    file.write(
-                        text.replace(args["old_text"], args["new_text"], 1)
-                    )
+                    file.write(text.replace(args["old_text"], args["new_text"], 1))
                 output = "Edit applied."
             else:
                 raise ValueError(f"Unknown built-in tool: {name}")

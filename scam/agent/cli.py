@@ -13,7 +13,13 @@ from scam.config import load_config_file, select_agent
 
 
 @click.group(name="scam-agent")
-@click.option("--config", "config_path", type=click.Path(path_type=Path), default=None, help="SCAM configuration file.")
+@click.option(
+    "--config",
+    "config_path",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="SCAM configuration file.",
+)
 @click.pass_context
 def agent_commands(ctx, config_path):
     """Run a configurable coding agent."""
@@ -36,8 +42,9 @@ def prompt_commands():
 @click.pass_context
 def prompt_list(ctx):
     """List configured prompt references without network access."""
-    from scam.config import find_config
     from spb.catalog import list_catalog
+
+    from scam.config import find_config
 
     config_path = ctx.obj.get("config_path") or find_config()
     root = Path(config_path).resolve().parent if config_path else Path.cwd()
@@ -55,8 +62,10 @@ def prompt_list(ctx):
 def prompt_inspect(ctx, name):
     """Show a catalog entry without rendering or reading artifacts."""
     import json
-    from scam.config import find_config
+
     from spb.catalog import list_catalog
+
+    from scam.config import find_config
 
     config_path = ctx.obj.get("config_path") or find_config()
     root = Path(config_path).resolve().parent if config_path else Path.cwd()
@@ -66,12 +75,19 @@ def prompt_inspect(ctx, name):
         raise click.ClickException(str(exc)) from exc
     if entry is None:
         raise click.ClickException(f"Unknown catalog prompt: {name}")
-    click.echo(json.dumps({
-        "name": entry.name, "kind": entry.kind, "prompt": str(entry.prompt),
-        "harness": entry.harness,
-        "manifest": str(entry.manifest) if entry.manifest else None,
-        "variable_names": [key for key, _ in entry.variables],
-    }, indent=2))
+    click.echo(
+        json.dumps(
+            {
+                "name": entry.name,
+                "kind": entry.kind,
+                "prompt": str(entry.prompt),
+                "harness": entry.harness,
+                "manifest": str(entry.manifest) if entry.manifest else None,
+                "variable_names": [key for key, _ in entry.variables],
+            },
+            indent=2,
+        )
+    )
 
 
 @agent_commands.group(name="eval")
@@ -85,8 +101,10 @@ def eval_commands():
 @click.pass_context
 def eval_run(ctx, suite, agent_name):
     import json
+
     from scam.evaluation import run_suite
     from scam.storage import Storage
+
     try:
         _, config = select_agent(ctx.obj["scam"], agent_name)
         result = run_suite(suite, config)
@@ -103,12 +121,17 @@ def eval_run(ctx, suite, agent_name):
 @click.argument("after")
 def eval_compare(before, after):
     import json
+
     from sqlalchemy.exc import NoResultFound
+
     from scam.evaluation import compare_runs
     from scam.storage import Storage
+
     try:
         storage = Storage()
-        comparison = compare_runs(storage.get_evaluation(before), storage.get_evaluation(after))
+        comparison = compare_runs(
+            storage.get_evaluation(before), storage.get_evaluation(after)
+        )
     except (ValueError, OSError, NoResultFound) as exc:
         raise click.ClickException(str(exc) or "Evaluation run not found") from exc
     click.echo(json.dumps(comparison, indent=2))
@@ -116,17 +139,24 @@ def eval_compare(before, after):
 
 @agent_commands.command(name="chat")
 @click.option("--agent", "agent_name", default=None, help="Named agent to use.")
-@click.option("-m", "--model", "model_name", default=None, help="Override the model ID.")
+@click.option(
+    "-m", "--model", "model_name", default=None, help="Override the model ID."
+)
 @click.option("--cwd", default=None, help="Working directory for commands.")
-@click.option("--resume", "resume_id", default=None, help="Resume a safely completed session by ID.")
+@click.option(
+    "--resume",
+    "resume_id",
+    default=None,
+    help="Resume a safely completed session by ID.",
+)
 @click.pass_context
 def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
     """Start or resume a locally saved full-screen conversation."""
     from scam.agent.chat_view import AgentChat
     from scam.agent.environments import LocalEnvironment
     from scam.agent.interactive import InteractiveAgent
-    from scam.storage import Storage
     from scam.instructions import load_project_instructions
+    from scam.storage import Storage
 
     try:
         project = ctx.obj["scam"]
@@ -145,7 +175,9 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
         if not isinstance(agent, InteractiveAgent):
             raise ValueError("Chat requires the interactive agent class")
         if not resume_id and agent.config.project_instructions_enabled is None:
-            agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+            agent.project_instructions = load_project_instructions(
+                agent.env.config.cwd or os.getcwd()
+            )
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     try:
@@ -157,12 +189,18 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
             saved = storage.get_session(resume_id)
             record = saved["record"]
             if saved["status"] != "Submitted" or not record.get("conversation"):
-                raise ValueError("Only safely completed sessions with a saved model conversation can be resumed")
+                raise ValueError(
+                    "Only safely completed sessions with a saved model conversation can be resumed"
+                )
             current_cwd = Path(agent.env.config.cwd or os.getcwd()).resolve()
             if Path(saved["cwd"]).resolve() != current_cwd:
                 raise ValueError("Session working directory does not match; use --cwd")
-            if saved["model"] != (getattr(agent.model.config, "model_name", None) or "default"):
-                raise ValueError("Session model does not match; select the original model")
+            if saved["model"] != (
+                getattr(agent.model.config, "model_name", None) or "default"
+            ):
+                raise ValueError(
+                    "Session model does not match; select the original model"
+                )
             agent.messages = record["messages"]
             agent.prompt_provenance = record.get("prompt_provenance")
             agent.n_calls = record.get("model_calls", 0)
@@ -182,23 +220,33 @@ def _run_then_chat(agent, task):
     from scam.instructions import load_project_instructions
     from scam.storage import Storage
 
-    if not isinstance(agent, InteractiveAgent) or not isinstance(agent.env, LocalEnvironment):
-        raise click.ClickException("--interactive requires the interactive agent class and a local environment")
+    if not isinstance(agent, InteractiveAgent) or not isinstance(
+        agent.env, LocalEnvironment
+    ):
+        raise click.ClickException(
+            "--interactive requires the interactive agent class and a local environment"
+        )
     try:
         if agent.config.project_instructions_enabled is None:
-            agent.project_instructions = load_project_instructions(agent.env.config.cwd or os.getcwd())
+            agent.project_instructions = load_project_instructions(
+                agent.env.config.cwd or os.getcwd()
+            )
         storage = Storage()
         session_id = storage.start_session(
             agent.env.config.cwd or os.getcwd(),
             getattr(agent.model.config, "model_name", None) or "default",
         )
-        storage.save_session(session_id, "running", {"messages": [], "pending_task": task})
+        storage.save_session(
+            session_id, "running", {"messages": [], "pending_task": task}
+        )
     except (OSError, ValueError) as exc:
         raise click.ClickException(f"Cannot start interactive session: {exc}") from exc
 
     result = None
     error = None
-    agent.message_sink = lambda messages: storage.save_session(session_id, "running", {"messages": messages})
+    agent.message_sink = lambda messages: storage.save_session(
+        session_id, "running", {"messages": messages}
+    )
     try:
         result = agent.run(task)
     except Exception as exc:
@@ -208,29 +256,37 @@ def _run_then_chat(agent, task):
     status = result.get("exit_status", "Unknown") if result is not None else "Error"
     try:
         export = getattr(agent.model, "export_conversation", None)
-        storage.save_session(session_id, status, {
-            "messages": agent.messages,
-            "model_calls": agent.n_calls,
-            "cost": agent.cost,
-            "conversation": export() if export and status == "Submitted" else None,
-            "prompt_provenance": agent.prompt_provenance,
-        })
+        storage.save_session(
+            session_id,
+            status,
+            {
+                "messages": agent.messages,
+                "model_calls": agent.n_calls,
+                "cost": agent.cost,
+                "conversation": export() if export and status == "Submitted" else None,
+                "prompt_provenance": agent.prompt_provenance,
+            },
+        )
     except Exception as exc:
         # The task has already run. Do not replay it or hide the storage failure.
-        click.echo(f"Session save failed; the task may not be recoverable: {exc}", err=True)
+        click.echo(
+            f"Session save failed; the task may not be recoverable: {exc}", err=True
+        )
     agent.config.output_path = None
     if hasattr(agent.model, "_log_database"):
         agent.model._log_database = None
     AgentChat(
-        agent, storage=storage, resumed_session=session_id,
-        initial_task=task, initial_result=result, initial_error=error,
+        agent,
+        storage=storage,
+        resumed_session=session_id,
+        initial_task=task,
+        initial_result=result,
+        initial_error=error,
     ).run()
 
 
 @agent_commands.command(name="run")
-@click.option(
-    "-t", "--task", required=True, help="The task for the agent to solve."
-)
+@click.option("-t", "--task", required=True, help="The task for the agent to solve.")
 @click.option(
     "--agent",
     "agent_name",
@@ -263,7 +319,12 @@ def _run_then_chat(agent, task):
     help="Use plain output instead of the live terminal view.",
 )
 @click.option("--cwd", default=None, help="Working directory for commands.")
-@click.option("--interactive", "interactive_after", is_flag=True, help="Open chat after the task finishes or fails.")
+@click.option(
+    "--interactive",
+    "interactive_after",
+    is_flag=True,
+    help="Open chat after the task finishes or fails.",
+)
 @click.option(
     "--image",
     default=None,
@@ -299,9 +360,7 @@ def run_agent(
             if context and context.obj
             else load_config_file()
         )
-        _, config = select_agent(
-            project, agent_name, model_override=model_name
-        )
+        _, config = select_agent(project, agent_name, model_override=model_name)
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
     if project:
@@ -318,7 +377,9 @@ def run_agent(
         config["environment"]["timeout"] = timeout
     if image:
         if interactive_after:
-            raise click.ClickException("--interactive currently requires a local environment; --image is not supported")
+            raise click.ClickException(
+                "--interactive currently requires a local environment; --image is not supported"
+            )
         config["environment"]["environment_class"] = "docker"
         config["environment"]["image"] = image
         config["environment"].setdefault("cwd", "/")
@@ -342,9 +403,7 @@ def run_agent(
         view = AgentLiveView(SupervisedAgent(config), task)
         outcome = view.run(inline=True)
         if outcome is None:
-            raise click.ClickException(
-                "Live view exited without an agent result"
-            )
+            raise click.ClickException("Live view exited without an agent result")
         if outcome.get("tool_history"):
             click.echo("Recent tools:")
             for event in outcome["tool_history"]:

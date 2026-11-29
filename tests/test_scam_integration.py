@@ -32,7 +32,9 @@ agents:
 
 def test_rejects_unsupported_tools(tmp_path):
     config = tmp_path / "scam.yml"
-    config.write_text("version: 1\nagents:\n  x:\n    model: {protocol: native}\n    tools: {github: {}}\n")
+    config.write_text(
+        "version: 1\nagents:\n  x:\n    model: {protocol: native}\n    tools: {github: {}}\n"
+    )
     with pytest.raises(ValueError, match="invalid tool"):
         load_config_file(config)
 
@@ -45,7 +47,7 @@ def test_cli_requires_selected_agent(tmp_path, monkeypatch):
 
 
 def test_cli_fake_model_trajectory(tmp_path):
-    (tmp_path / "fake_backend.py").write_text('''
+    (tmp_path / "fake_backend.py").write_text("""
 from types import SimpleNamespace
 class Model:
     config = SimpleNamespace(protocol="native")
@@ -56,12 +58,31 @@ class Model:
     def serialize(self): return {}
     def query(self, messages):
         return {"role": "assistant", "content": "finished", "extra": {"native_final": True}}
-''')
+""")
     config = tmp_path / "scam.yml"
-    config.write_text("version: 1\ndefault_agent: test\nagents:\n  test:\n    model: {model_class: fake_backend.Model}\n")
+    config.write_text(
+        "version: 1\ndefault_agent: test\nagents:\n  test:\n    model: {model_class: fake_backend.Model}\n"
+    )
     trajectory = tmp_path / "record.json"
     env = os.environ | {"PYTHONPATH": str(tmp_path) + os.pathsep + os.getcwd()}
-    result = subprocess.run([sys.executable, "-m", "scam", "--config", str(config), "run", "--no-live", "--task", "test", "--output", str(trajectory)], env=env, text=True, capture_output=True)
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "scam",
+            "--config",
+            str(config),
+            "run",
+            "--no-live",
+            "--task",
+            "test",
+            "--output",
+            str(trajectory),
+        ],
+        env=env,
+        text=True,
+        capture_output=True,
+    )
     assert result.returncode == 0, result.stderr
     assert "finished" in result.stdout
     record = json.loads(trajectory.read_text())

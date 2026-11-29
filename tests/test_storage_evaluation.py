@@ -36,20 +36,30 @@ def test_local_suite_uses_copy_and_requires_check(tmp_path):
     fixture.mkdir()
     (fixture / "value.txt").write_text("initial")
     suite = tmp_path / "suite.yml"
-    suite.write_text('version: 1\ncases:\n  - id: case1\n    task: edit\n    fixture: fixture\n    check: "grep -q changed value.txt"\n')
+    suite.write_text(
+        'version: 1\ncases:\n  - id: case1\n    task: edit\n    fixture: fixture\n    check: "grep -q changed value.txt"\n'
+    )
+
     class Agent:
         n_calls = 1
         cost = 0
+
         def __init__(self, config):
             self.cwd = Path(config["environment"]["cwd"])
+
         def run(self, task):
             (self.cwd / "value.txt").write_text("changed")
             return {"exit_status": "Submitted"}
+
     result = run_suite(suite, {"environment": {}, "agent": {}}, agent_factory=Agent)
     assert result["cases"][0]["passed"]
     assert (fixture / "value.txt").read_text() == "initial"
     comparison = compare_runs(result, result)[0]
-    assert (comparison["id"], comparison["before"], comparison["after"]) == ("case1", True, True)
+    assert (comparison["id"], comparison["before"], comparison["after"]) == (
+        "case1",
+        True,
+        True,
+    )
     assert comparison["model_calls_before"] == 1
 
 
@@ -60,4 +70,7 @@ def test_instructions_load_from_ancestors(tmp_path):
     (root / "AGENTS.md").write_text("root instructions")
     (child / "AGENTS.md").write_text("child instructions")
     entries = load_project_instructions(child)
-    assert [text for path, text in entries][-2:] == ["root instructions", "child instructions"]
+    assert [text for path, text in entries][-2:] == [
+        "root instructions",
+        "child instructions",
+    ]

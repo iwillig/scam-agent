@@ -33,4 +33,5 @@ def test_chat_renders_markdown_without_changing_tool_or_user_text():
             assert "list item" in rendered
             assert "literal **user text**" in rendered
             assert "literal **tool output**" in rendered
+
     asyncio.run(exercise())

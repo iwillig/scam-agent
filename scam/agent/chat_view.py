@@ -24,6 +24,7 @@ class PromptSubmitted(Message):
 
 class PromptEditor(TextArea):
     """Enter sends; Ctrl+J inserts a newline in terminals without Shift+Enter."""
+
     BINDINGS = [
         Binding("enter", "submit", "Send", priority=True),
         Binding("ctrl+j", "newline", "New line", priority=True),
@@ -74,7 +75,7 @@ def _tool_status(action, result):
             payload = json.loads(result.get("output", ""))
             if isinstance(payload, dict) and payload.get("isError") is True:
                 return "FAILED", "#5b300b"
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return "UNKNOWN", "#343434"
     return "OK", "#153b61"
 
@@ -110,7 +111,15 @@ class AgentChat(App):
         Binding("ctrl+c", "stop_or_quit", "Stop / quit", priority=True),
     ]
 
-    def __init__(self, agent, storage=None, resumed_session=None, initial_task=None, initial_result=None, initial_error=None):
+    def __init__(
+        self,
+        agent,
+        storage=None,
+        resumed_session=None,
+        initial_task=None,
+        initial_result=None,
+        initial_error=None,
+    ):
         super().__init__()
         self.agent = agent
         self.storage = storage
@@ -118,7 +127,10 @@ class AgentChat(App):
         self.saved_prompt_unknown = resumed_session is not None and initial_task is None
         self.busy = False
         self.has_turn = resumed_session is not None
-        self.failed = initial_error is not None or (initial_result is not None and initial_result.get("exit_status") != "Submitted")
+        self.failed = initial_error is not None or (
+            initial_result is not None
+            and initial_result.get("exit_status") != "Submitted"
+        )
         self.initial_task = initial_task
         self.initial_result = initial_result
         self.initial_error = initial_error
@@ -128,7 +140,12 @@ class AgentChat(App):
         with Vertical():
             yield RichLog(id="conversation", wrap=True, markup=False, highlight=False)
             yield Static("/help · Ctrl+C to stop", id="status", markup=False)
-            yield PromptEditor(placeholder="Ask SCAM… (Ctrl+J for a new line)", id="prompt", show_line_numbers=False, highlight_cursor_line=False)
+            yield PromptEditor(
+                placeholder="Ask SCAM… (Ctrl+J for a new line)",
+                id="prompt",
+                show_line_numbers=False,
+                highlight_cursor_line=False,
+            )
             yield Static(self._footer_text(), id="footer", markup=False)
 
     def _footer_text(self):
@@ -174,11 +191,17 @@ class AgentChat(App):
                 extra = message.get("extra", {})
                 if role == "user" and not extra.get("native_tool_result"):
                     log.write(Text(f"> {content}", style="bold"))
-                elif role == "exit" and extra.get("exit_status") == "Submitted" and content:
+                elif (
+                    role == "exit"
+                    and extra.get("exit_status") == "Submitted"
+                    and content
+                ):
                     log.write("SCAM:")
                     log.write(Markdown(content))
         for path, _ in getattr(self.agent, "project_instructions", []):
-            self.query_one("#conversation", RichLog).write(f"Project instructions: {path}")
+            self.query_one("#conversation", RichLog).write(
+                f"Project instructions: {path}"
+            )
         self.query_one("#prompt", PromptEditor).focus()
 
     def on_prompt_submitted(self, event: PromptSubmitted):
@@ -196,15 +219,24 @@ class AgentChat(App):
         if self.storage is not None:
             try:
                 if self.session_id is None:
-                    environment = getattr(getattr(self.agent, "env", None), "config", None)
+                    environment = getattr(
+                        getattr(self.agent, "env", None), "config", None
+                    )
                     model = getattr(getattr(self.agent, "model", None), "config", None)
                     self.session_id = self.storage.start_session(
                         getattr(environment, "cwd", "") or os.getcwd(),
                         getattr(model, "model_name", None) or "default",
                     )
-                self.storage.save_session(self.session_id, "running", {
-                    "messages": getattr(self.agent, "messages", []) if self.has_turn else [], "pending_task": task,
-                })
+                self.storage.save_session(
+                    self.session_id,
+                    "running",
+                    {
+                        "messages": getattr(self.agent, "messages", [])
+                        if self.has_turn
+                        else [],
+                        "pending_task": task,
+                    },
+                )
             except Exception as exc:
                 log.write(f"Cannot save session; turn not started: {exc}")
                 return
@@ -213,7 +245,9 @@ class AgentChat(App):
         self.stop_event.clear()
         self.agent.stop_event = self.stop_event
         event.input.disabled = True
-        self.query_one("#status", Static).update("Working… Ctrl+C stops after the current operation.")
+        self.query_one("#status", Static).update(
+            "Working… Ctrl+C stops after the current operation."
+        )
         self.run_worker(lambda: self._run_turn(task), thread=True, exit_on_error=False)
 
     def _handle_command(self, command):
@@ -222,7 +256,9 @@ class AgentChat(App):
             self.action_quit_chat()
         elif command == "/help":
             log.write("Commands: /help  /new  /session  /sessions  /exit  /quit")
-            log.write("Ctrl+C stops after the current operation, or quits between turns. Tools run without approval.")
+            log.write(
+                "Ctrl+C stops after the current operation, or quits between turns. Tools run without approval."
+            )
         elif command == "/new":
             self.has_turn = False
             self.failed = False
@@ -230,16 +266,22 @@ class AgentChat(App):
             self.saved_prompt_unknown = False
             self.query_one("#footer", Static).update(self._footer_text())
             log.write("[New session; context resets on the next request]")
-            self.query_one("#status", Static).update("New session · Tools run without approval")
+            self.query_one("#status", Static).update(
+                "New session · Tools run without approval"
+            )
         elif command == "/sessions":
             if self.storage is None:
                 log.write("Session storage is not available.")
             else:
                 for row in self.storage.list_sessions()[:20]:
                     log.write(f"{row['id']}  {row['status']}  {row['cwd']}")
-                log.write("Resume a completed session with scam-agent chat --resume ID.")
+                log.write(
+                    "Resume a completed session with scam-agent chat --resume ID."
+                )
         elif command == "/session":
-            mode = f"saved as {self.session_id}" if self.session_id else "in memory only"
+            mode = (
+                f"saved as {self.session_id}" if self.session_id else "in memory only"
+            )
             if not self.has_turn and not self.failed:
                 log.write(f"Session: new · {mode} · no model calls")
             else:
@@ -252,7 +294,9 @@ class AgentChat(App):
 
     def _run_turn(self, task):
         self.agent.progress_sink = lambda text: self.post_message(TurnProgress(text))
-        self.agent.tool_result_sink = lambda action, result: self.post_message(ToolResult(action, result))
+        self.agent.tool_result_sink = lambda action, result: self.post_message(
+            ToolResult(action, result)
+        )
         if self.storage is not None:
             self.agent.message_sink = lambda messages: self.storage.save_session(
                 self.session_id, "running", {"messages": messages}
@@ -261,7 +305,12 @@ class AgentChat(App):
             if (
                 not self.has_turn
                 and hasattr(self.agent, "project_instructions")
-                and getattr(getattr(self.agent, "config", None), "project_instructions_enabled", None) is None
+                and getattr(
+                    getattr(self.agent, "config", None),
+                    "project_instructions_enabled",
+                    None,
+                )
+                is None
             ):
                 from scam.instructions import load_project_instructions
 
@@ -286,7 +335,9 @@ class AgentChat(App):
         if event.text.startswith("[model:"):
             if not self.stop_event.is_set():
                 snippet = event.text.split("]", 1)[-1].strip().replace("\n", " ")
-                self.query_one("#status", Static).update(f"{snippet[-160:]}  ·  Ctrl+C to stop")
+                self.query_one("#status", Static).update(
+                    f"{snippet[-160:]}  ·  Ctrl+C to stop"
+                )
         else:
             self.query_one("#conversation", RichLog).write(event.text)
 
@@ -294,8 +345,14 @@ class AgentChat(App):
         action, result = event.action, event.result
         status, background = _tool_status(action, result)
         name = _display_text(action.get("tool", "bash"), 100)
-        args = action.get("arguments", {}) if "tool" in action else {"command": action.get("command", "")}
-        arguments = _display_text(json.dumps(args, ensure_ascii=False, indent=2, default=str), 2000)
+        args = (
+            action.get("arguments", {})
+            if "tool" in action
+            else {"command": action.get("command", "")}
+        )
+        arguments = _display_text(
+            json.dumps(args, ensure_ascii=False, indent=2, default=str), 2000
+        )
         output = _display_text(result.get("output", ""))
         error = _display_text(result.get("exception_info", ""), 2000)
         body = Text(f"{status}  {name}\n", style="bold white")
@@ -305,7 +362,13 @@ class AgentChat(App):
         if error:
             body.append("\n\n" + error, style="white")
         self.query_one("#conversation", RichLog).write(
-            Panel(body, box=box.SIMPLE, padding=(0, 1), style=f"on {background}", expand=True),
+            Panel(
+                body,
+                box=box.SIMPLE,
+                padding=(0, 1),
+                style=f"on {background}",
+                expand=True,
+            ),
             expand=True,
         )
 
@@ -313,19 +376,33 @@ class AgentChat(App):
         log = self.query_one("#conversation", RichLog)
         self.busy = False
         if self.storage is not None and self.session_id is not None:
-            status = (event.result or {}).get("exit_status", "Error") if event.error is None else "Error"
+            status = (
+                (event.result or {}).get("exit_status", "Error")
+                if event.error is None
+                else "Error"
+            )
             try:
                 model = getattr(self.agent, "model", None)
                 export = getattr(model, "export_conversation", None)
-                self.storage.save_session(self.session_id, status, {
-                    "messages": getattr(self.agent, "messages", []),
-                    "model_calls": getattr(self.agent, "n_calls", 0),
-                    "cost": getattr(self.agent, "cost", 0),
-                    "conversation": export() if export and status == "Submitted" else None,
-                    "prompt_provenance": getattr(self.agent, "prompt_provenance", None),
-                })
+                self.storage.save_session(
+                    self.session_id,
+                    status,
+                    {
+                        "messages": getattr(self.agent, "messages", []),
+                        "model_calls": getattr(self.agent, "n_calls", 0),
+                        "cost": getattr(self.agent, "cost", 0),
+                        "conversation": export()
+                        if export and status == "Submitted"
+                        else None,
+                        "prompt_provenance": getattr(
+                            self.agent, "prompt_provenance", None
+                        ),
+                    },
+                )
             except Exception as exc:
-                log.write(f"Session save failed; the last turn may not be recoverable: {exc}")
+                log.write(
+                    f"Session save failed; the last turn may not be recoverable: {exc}"
+                )
         if event.error is not None:
             self.failed = True
             log.write(f"Error: {event.error}")
@@ -341,9 +418,7 @@ class AgentChat(App):
             self.failed = not self.has_turn
             if self.failed:
                 log.write(f"Turn ended: {status}. Use /new to start again.")
-        self.query_one("#status", Static).update(
-            "/help · Ctrl+C to stop"
-        )
+        self.query_one("#status", Static).update("/help · Ctrl+C to stop")
         prompt = self.query_one("#prompt", PromptEditor)
         prompt.disabled = False
         prompt.focus()

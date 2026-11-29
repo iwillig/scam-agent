@@ -21,6 +21,7 @@ def test_usage_progress_reports_per_call_and_cumulative(monkeypatch, capsys):
 
 def test_usage_on_format_error_is_reported(monkeypatch, capsys):
     import pytest
+
     from scam.agent.exceptions import FormatError
 
     def query(self):

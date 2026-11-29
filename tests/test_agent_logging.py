@@ -39,9 +39,7 @@ class Backend:
 
 
 def test_logging_is_opt_in_and_private(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend()
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend())
     path = tmp_path / "private" / "logs.db"
     messages = [{"role": "user", "content": "hi"}]
     model = LlmModel(protocol="native")
@@ -51,10 +49,7 @@ def test_logging_is_opt_in_and_private(tmp_path, monkeypatch):
     model.reset()
     model.query(messages)
     assert (
-        sqlite3.connect(path)
-        .execute("SELECT count(*) FROM calls")
-        .fetchone()[0]
-        == 1
+        sqlite3.connect(path).execute("SELECT count(*) FROM calls").fetchone()[0] == 1
     )
     if os.name == "posix":
         assert path.stat().st_mode & 0o077 == 0
@@ -80,9 +75,7 @@ def test_real_llm_log_contains_native_tool_round_trip(tmp_path, monkeypatch):
             else:
                 yield "done"
 
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: FakeModel()
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: FakeModel())
     model = LlmModel(protocol="native", retry_attempts=1)
     path = tmp_path / "logs.db"
     model.configure_log_database(path)
@@ -91,9 +84,7 @@ def test_real_llm_log_contains_native_tool_round_trip(tmp_path, monkeypatch):
         {"role": "user", "content": "task secret"},
     ]
     first = model.query(messages)
-    observations = model.format_observation_messages(
-        first, [{"output": "tool secret"}]
-    )
+    observations = model.format_observation_messages(first, [{"output": "tool secret"}])
     model.query(messages + [first] + observations)
     db = sqlite3.connect(path)
     assert db.execute("SELECT COUNT(*) FROM turns").fetchone()[0] == 2
@@ -127,9 +118,7 @@ class Model:
     path = tmp_path / "logs.db"
     config = {
         "model": {"model_class": "log_backend.Model", "protocol": "native"},
-        "scam": {
-            "llm": {"logging": {"enabled": True, "database": str(path)}}
-        },
+        "scam": {"llm": {"logging": {"enabled": True, "database": str(path)}}},
     }
     result = SupervisedAgent(config).run("test task")
     assert result["submission"] == "worker result"
@@ -140,9 +129,7 @@ class Model:
 def test_insecure_existing_database_is_rejected(tmp_path, monkeypatch):
     if os.name != "posix":
         pytest.skip("POSIX permissions")
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend()
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend())
     path = tmp_path / "logs.db"
     path.touch(mode=0o644)
     path.chmod(0o644)
@@ -153,9 +140,7 @@ def test_insecure_existing_database_is_rejected(tmp_path, monkeypatch):
 
 
 def test_logging_failure_does_not_retry_model(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend()
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend())
     model = LlmModel(protocol="native", retry_attempts=3)
     model.configure_log_database(tmp_path / "logs.db")
     monkeypatch.setattr(

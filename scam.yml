@@ -8,6 +8,7 @@ mcpServers:
     description: Query the Symbolic Tools fact base for this project.
 agents:
   hf-glm:
+    system_prompt: project-assistant
     agent:
       step_limit: 10000
       wall_time_limit_seconds: 300
@@ -19,7 +20,6 @@ agents:
       api_key_env: HF_TOKEN
       protocol: native
     prompts:
-      system_file: .spb/build/scam_agent/project-assistant.md
       instance: "{{task}}"
     tools:
       read: {}

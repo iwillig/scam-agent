@@ -1,4 +1,5 @@
 """Sphinx configuration for SCAM."""
+
 project = "SCAM"
 author = "SCAM contributors"
 release = "0.1.0"

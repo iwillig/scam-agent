@@ -3,10 +3,10 @@ import socket
 import subprocess
 import sys
 import time
-
-import pytest
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+
+import pytest
 
 from scam.agent.mcp_client import MCPConnection, MCPToolAdapter
 
@@ -118,9 +118,7 @@ if __name__ == "__main__":
             ]
             resource = await client.read_resource("test://sample")
             assert "resource content" in str(resource.contents)
-            assert "greeting" in [
-                prompt.name for prompt in await client.list_prompts()
-            ]
+            assert "greeting" in [prompt.name for prompt in await client.list_prompts()]
             prompt = await client.get_prompt("greeting", {"name": "Ada"})
             assert "greet Ada" in str(prompt.messages)
             adapter = MCPToolAdapter("demo", client)
@@ -174,9 +172,7 @@ if __name__ == "__main__":
         deadline = time.monotonic() + 15
         while True:
             try:
-                with socket.create_connection(
-                    ("127.0.0.1", port), timeout=0.2
-                ):
+                with socket.create_connection(("127.0.0.1", port), timeout=0.2):
                     break
             except OSError:
                 if time.monotonic() >= deadline or process.poll() is not None:
@@ -187,9 +183,7 @@ if __name__ == "__main__":
             async with MCPConnection(
                 {"transport": "http", "url": f"http://127.0.0.1:{port}/mcp"}
             ) as client:
-                assert "echo" in [
-                    tool.name for tool in await client.list_tools()
-                ]
+                assert "echo" in [tool.name for tool in await client.list_tools()]
                 result = await client.call_tool("echo", {"text": "hello"})
                 assert "hello" in str(result.content)
 
@@ -251,9 +245,7 @@ def test_mcp_adapter_preserves_small_json_and_exact_limit():
 
     async def run():
         adapter = MCPToolAdapter("demo", Connection())
-        result = await adapter.call(
-            "mcp__demo__read_resource", {"uri": "test://x"}
-        )
+        result = await adapter.call("mcp__demo__read_resource", {"uri": "test://x"})
         assert len(result) == 50000
         assert json.loads(result)["text"].startswith("x")
         assert "[output truncated]" not in result
@@ -277,9 +269,7 @@ def test_mcp_adapter_rejects_colliding_tool_names():
         with pytest.raises(ValueError, match="conflicting"):
             await adapter.discover()
         with pytest.raises(ValueError, match="does not belong"):
-            await adapter.call(
-                "mcp__other__read_resource", {"uri": "test://x"}
-            )
+            await adapter.call("mcp__other__read_resource", {"uri": "test://x"})
 
     asyncio.run(run())
 
@@ -346,9 +336,7 @@ def test_http_headers_are_loaded_from_environment(monkeypatch):
         async def initialize(self):
             pass
 
-    monkeypatch.setattr(
-        "scam.agent.mcp_client.streamable_http_client", transport
-    )
+    monkeypatch.setattr("scam.agent.mcp_client.streamable_http_client", transport)
     monkeypatch.setattr("scam.agent.mcp_client.ClientSession", Session)
 
     async def run():
@@ -406,9 +394,7 @@ def test_http_initialization_failure_closes_transport(monkeypatch):
         async def initialize(self):
             raise RuntimeError("init failed")
 
-    monkeypatch.setattr(
-        "scam.agent.mcp_client.streamable_http_client", transport
-    )
+    monkeypatch.setattr("scam.agent.mcp_client.streamable_http_client", transport)
     monkeypatch.setattr("scam.agent.mcp_client.ClientSession", Session)
 
     async def run():

@@ -15,6 +15,21 @@ install-dev: setup
     ln -sfn "$(pipenv --venv)/bin/scam-agent" "$HOME/.local/bin/scam-agent"
     @echo "Installed editable scam-agent at $HOME/.local/bin/scam-agent"
 
+# Run lint checks without modifying files.
+lint:
+    pipenv run ruff check .
+
+# Format Python files in place.
+format:
+    pipenv run ruff format .
+
+# Check formatting without modifying files.
+format-check:
+    pipenv run ruff format --check .
+
+# Run lint, formatting checks, and offline tests.
+check: lint format-check test
+
 # Run the offline test suite.
 test:
     pipenv run pytest -q

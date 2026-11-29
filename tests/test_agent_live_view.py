@@ -79,9 +79,7 @@ def test_recent_tool_calls_remain_visible_while_waiting():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
-            assert (
-                app.return_value["tool_history"][-1] == "[tool] read file11.py"
-            )
+            assert app.return_value["tool_history"][-1] == "[tool] read file11.py"
 
     try:
         asyncio.run(run())
@@ -101,8 +99,7 @@ def test_live_sink_continues_receiving_tool_events_after_plain_limit(
         lambda self: {
             "extra": {
                 "actions": [
-                    {"tool": "read", "arguments": {"path": str(i)}}
-                    for i in range(40)
+                    {"tool": "read", "arguments": {"path": str(i)}} for i in range(40)
                 ]
             }
         },
@@ -150,10 +147,11 @@ def test_interactive_agent_emits_waiting_before_blocking_call(monkeypatch):
 
 
 def test_cancel_after_model_response_prevents_tool_execution(monkeypatch):
-    from scam.agent.default_agent import DefaultAgent
-    from scam.agent.interactive import InteractiveAgent
-    from scam.agent.exceptions import UserInterruption
     import pytest
+
+    from scam.agent.default_agent import DefaultAgent
+    from scam.agent.exceptions import UserInterruption
+    from scam.agent.interactive import InteractiveAgent
 
     stop = threading.Event()
 
@@ -170,7 +168,9 @@ def test_cancel_after_model_response_prevents_tool_execution(monkeypatch):
 
 def test_cli_uses_live_view_on_tty(monkeypatch):
     from types import SimpleNamespace
+
     from click.testing import CliRunner
+
     from scam.agent.cli import agent_commands
     from scam.agent.interactive import InteractiveAgent
     from scam.agent.live_view import AgentLiveView
@@ -197,7 +197,10 @@ def test_cli_uses_live_view_on_tty(monkeypatch):
         }
 
     monkeypatch.setattr(AgentLiveView, "run", fake_run)
-    monkeypatch.setattr("scam.agent.cli.select_agent", lambda *a, **k: ("test", {"agent": {}, "model": {}, "environment": {}}))
+    monkeypatch.setattr(
+        "scam.agent.cli.select_agent",
+        lambda *a, **k: ("test", {"agent": {}, "model": {}, "environment": {}}),
+    )
     result = CliRunner().invoke(agent_commands, ["run", "--task", "test"])
     assert result.exit_code == 0, result.output
     assert "ok" in result.output
@@ -207,7 +210,9 @@ def test_cli_uses_live_view_on_tty(monkeypatch):
 
 def test_cli_returns_standard_interrupt_exit_code(monkeypatch):
     from types import SimpleNamespace
+
     from click.testing import CliRunner
+
     from scam.agent.cli import agent_commands
     from scam.agent.interactive import InteractiveAgent
     from scam.agent.live_view import AgentLiveView
@@ -230,7 +235,10 @@ def test_cli_returns_standard_interrupt_exit_code(monkeypatch):
             "result": {"exit_status": "UserInterruption", "submission": ""}
         },
     )
-    monkeypatch.setattr("scam.agent.cli.select_agent", lambda *a, **k: ("test", {"agent": {}, "model": {}, "environment": {}}))
+    monkeypatch.setattr(
+        "scam.agent.cli.select_agent",
+        lambda *a, **k: ("test", {"agent": {}, "model": {}, "environment": {}}),
+    )
     result = CliRunner().invoke(agent_commands, ["run", "--task", "test"])
     assert result.exit_code == 130
     assert "incomplete" in result.output
@@ -262,9 +270,7 @@ def test_ctrl_c_waits_for_worker_to_finish():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
-            assert (
-                app.return_value["result"]["exit_status"] == "UserInterruption"
-            )
+            assert app.return_value["result"]["exit_status"] == "UserInterruption"
 
     try:
         asyncio.run(run())

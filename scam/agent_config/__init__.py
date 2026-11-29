@@ -34,18 +34,13 @@ def normalize_config(
     """Normalize a named agent from project configuration."""
     if not isinstance(config, dict):
         raise ValueError(
-            f"Config file {path} must contain a mapping, "
-            f"got {type(config).__name__}"
+            f"Config file {path} must contain a mapping, got {type(config).__name__}"
         )
     if "agents" not in config:
-        raise ValueError(
-            "Agent definitions must be under agents in scam.yml"
-        )
+        raise ValueError("Agent definitions must be under agents in scam.yml")
     if "agents" in config:
         if set(config) != {"agents"} or not isinstance(config["agents"], dict):
-            raise ValueError(
-                "Named configurations must contain only an agents mapping"
-            )
+            raise ValueError("Named configurations must contain only an agents mapping")
         if agent_name is None:
             raise ValueError("Select an agent with --agent")
         if agent_name not in config["agents"]:
@@ -65,17 +60,13 @@ def normalize_config(
             "project_instructions",
         }
         if unknown:
-            raise ValueError(
-                f"Unknown agent fields: {', '.join(sorted(unknown))}"
-            )
+            raise ValueError(f"Unknown agent fields: {', '.join(sorted(unknown))}")
         config = {
             key: value
             for key, value in selected.items()
             if key not in {"prompts", "limits"}
         }
-        if config.get("agent") is not None and not isinstance(
-            config["agent"], dict
-        ):
+        if config.get("agent") is not None and not isinstance(config["agent"], dict):
             raise ValueError("agent must be a mapping")
         agent_options = dict(config.get("agent") or {})
         limits = selected.get("limits", {})
@@ -104,7 +95,10 @@ def normalize_config(
         if reference is not None:
             if not isinstance(reference, str) or not reference.strip():
                 raise ValueError("system_prompt must be a nonempty catalog name")
-            if "system_template" in agent_options or "system_template_path" in agent_options:
+            if (
+                "system_template" in agent_options
+                or "system_template_path" in agent_options
+            ):
                 raise ValueError("Set only one system prompt source")
             agent_options["system_prompt_ref"] = reference
             agent_options["system_prompt_root"] = str(Path(path).resolve().parent)
@@ -127,9 +121,7 @@ def normalize_config(
     agent = config["agent"]
     if "system_template_path" in agent:
         if "system_template" in agent:
-            raise ValueError(
-                "Set only one of system_template and system_template_path"
-            )
+            raise ValueError("Set only one of system_template and system_template_path")
         template_path = Path(agent.pop("system_template_path"))
         agent.setdefault("system_prompt_name", f"file: {template_path.name}")
         if not template_path.is_absolute():
@@ -151,11 +143,11 @@ def validate_project_agent(config: dict, *, name: str) -> None:
     from pydantic import TypeAdapter, ValidationError
 
     from scam.agent.default_agent import AgentConfig
-    from scam.agent.interactive import InteractiveAgentConfig
     from scam.agent.environments import (
-        LocalEnvironmentConfig,
         DockerEnvironmentConfig,
+        LocalEnvironmentConfig,
     )
+    from scam.agent.interactive import InteractiveAgentConfig
     from scam.agent.models import LlmModelConfig
 
     sections = (
@@ -180,19 +172,14 @@ def validate_project_agent(config: dict, *, name: str) -> None:
         options = config[section]
         kind = options.get(selector, default)
         if not isinstance(kind, str) or not kind:
-            raise ValueError(
-                f"agents.{name}.{section}.{selector} must be a string"
-            )
+            raise ValueError(f"agents.{name}.{section}.{selector} must be a string")
         if kind in classes:
             unknown = (
-                set(options)
-                - {selector}
-                - {f.name for f in fields(classes[kind])}
+                set(options) - {selector} - {f.name for f in fields(classes[kind])}
             )
             if unknown:
                 raise ValueError(
-                    f"agents.{name}.{section}: "
-                    f"unknown fields {sorted(unknown)}"
+                    f"agents.{name}.{section}: unknown fields {sorted(unknown)}"
                 )
             hints = get_type_hints(classes[kind])
             for key, value in options.items():
@@ -212,24 +199,18 @@ def validate_project_agent(config: dict, *, name: str) -> None:
                         f"agents.{name}.{section}.{key}: invalid value"
                     ) from exc
         elif "." not in kind:
-            raise ValueError(
-                f"agents.{name}.{section}: unknown class {kind!r}"
-            )
+            raise ValueError(f"agents.{name}.{section}: unknown class {kind!r}")
     agent = config["agent"]
     if (
         agent.get("agent_class", "interactive") == "interactive"
         and agent.get("mode", "yolo") != "yolo"
     ):
-        raise ValueError(
-            f"agents.{name}.agent.mode: approval is not supported"
-        )
+        raise ValueError(f"agents.{name}.agent.mode: approval is not supported")
     if (
         agent.get("agent_class", "interactive") in ("default", "interactive")
         and agent.get("max_parallel_tools", 4) < 1
     ):
-        raise ValueError(
-            f"agents.{name}.agent.max_parallel_tools must be positive"
-        )
+        raise ValueError(f"agents.{name}.agent.max_parallel_tools must be positive")
     environment = config["environment"]
     if (
         environment.get("environment_class", "local") in ("local", "docker")
@@ -238,9 +219,7 @@ def validate_project_agent(config: dict, *, name: str) -> None:
         raise ValueError(f"agents.{name}.environment.timeout must be positive")
     model = config["model"]
     if model.get("protocol", "shell") not in ("shell", "native"):
-        raise ValueError(
-            f"agents.{name}.model.protocol must be shell or native"
-        )
+        raise ValueError(f"agents.{name}.model.protocol must be shell or native")
     if agent.get("system_prompt_ref") and model.get("protocol", "shell") != "native":
         raise ValueError(f"agents.{name}: named system prompts require native protocol")
     if model.get("api_key_env") is not None and not model["api_key_env"].strip():
@@ -248,9 +227,7 @@ def validate_project_agent(config: dict, *, name: str) -> None:
     if "retry_attempts" in model and (
         type(model["retry_attempts"]) is not int or model["retry_attempts"] < 1
     ):
-        raise ValueError(
-            f"agents.{name}.model.retry_attempts must be positive"
-        )
+        raise ValueError(f"agents.{name}.model.retry_attempts must be positive")
     tools = config.get("tools")
     if tools is not None:
         if not isinstance(tools, dict):
@@ -265,12 +242,8 @@ def validate_project_agent(config: dict, *, name: str) -> None:
     servers = config.get("mcp_servers")
     if servers is not None and not isinstance(servers, dict):
         raise ValueError(f"agents.{name}.mcp_servers must be a mapping")
-    if (tools is not None or servers) and model.get(
-        "protocol", "shell"
-    ) != "native":
-        raise ValueError(
-            f"agents.{name}: tools and MCP require model.protocol: native"
-        )
+    if (tools is not None or servers) and model.get("protocol", "shell") != "native":
+        raise ValueError(f"agents.{name}: tools and MCP require model.protocol: native")
     for server_name, server in (servers or {}).items():
         if not isinstance(server, dict) or server.get("transport") not in (
             "stdio",
@@ -282,8 +255,7 @@ def validate_project_agent(config: dict, *, name: str) -> None:
         required = "command" if server["transport"] == "stdio" else "url"
         if not isinstance(server.get(required), str) or not server[required]:
             raise ValueError(
-                f"agents.{name}.mcp_servers.{server_name}."
-                f"{required} is required"
+                f"agents.{name}.mcp_servers.{server_name}.{required} is required"
             )
         allowed = (
             {"transport", "command", "args", "env", "env_from", "cwd", "timeout"}
@@ -291,9 +263,7 @@ def validate_project_agent(config: dict, *, name: str) -> None:
             else {"transport", "url", "headers", "headers_env", "timeout"}
         )
         if set(server) - allowed:
-            raise ValueError(
-                f"agents.{name}.mcp_servers.{server_name}: unknown fields"
-            )
+            raise ValueError(f"agents.{name}.mcp_servers.{server_name}: unknown fields")
         if "args" in server and (
             not isinstance(server["args"], list)
             or not all(isinstance(arg, str) for arg in server["args"])
@@ -349,17 +319,13 @@ def build_agent(config: dict, **agent_overrides):
         if (config.get("model") or {}).get("protocol", "shell") != "native":
             raise ValueError("Tool selection requires model.protocol: native")
     model_config = dict(config.get("model") or {})
-    model_class = resolve_class(
-        model_config.pop("model_class", "llm"), model_classes
-    )
+    model_class = resolve_class(model_config.pop("model_class", "llm"), model_classes)
     model = model_class(**model_config)
     logging = (config.get("scam") or {}).get("llm", {}).get("logging", {})
     if logging.get("enabled"):
         configure = getattr(model, "configure_log_database", None)
         if configure is None:
-            raise ValueError(
-                "Configured model does not support SCAM LLM logging"
-            )
+            raise ValueError("Configured model does not support SCAM LLM logging")
         configure(logging["database"])
 
     environment_config = dict(config.get("environment") or {})
@@ -392,9 +358,7 @@ def build_agent(config: dict, **agent_overrides):
                 f"{', '.join(sorted(unavailable))}"
             )
         agent.builtin_tools.tools = [
-            tool
-            for tool in agent.builtin_tools.tools
-            if tool.name in tool_config
+            tool for tool in agent.builtin_tools.tools if tool.name in tool_config
         ]
     servers = config.get("mcp_servers") or {}
     if servers:

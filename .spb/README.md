@@ -15,9 +15,10 @@ pipenv run spb eval run .spb/prompts/project-assistant.md --suite .spb/evals/pro
 ```
 
 The build output is ignored by Git. `.pi/SYSTEM.md` links to that output, so
-render after a fresh checkout and after editing fragments. `scam.yml` also
-loads `.spb/build/scam_agent/project-assistant.md`, so render before starting
-SCAM; configuration loading fails if that file is missing. Bump the prompt
+render after a fresh checkout and after editing fragments. SCAM resolves the
+`project-assistant` catalog entry from source for each new session; it does not
+require a pre-rendered SCAM artifact. Source resolution can access Git and
+write caches if Git skills are configured. Bump the prompt
 version when changing a released prompt; SPB rejects changed content for an
 existing release unless `--replace-release` is explicitly used. If the link is
 missing, `pipenv run spb link` creates it. SPB may create an absolute symlink;

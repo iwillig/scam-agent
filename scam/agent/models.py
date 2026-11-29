@@ -11,8 +11,8 @@ import os
 import re
 import stat
 import time
-from pathlib import Path
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import llm
@@ -44,9 +44,7 @@ def parse_regex_actions(
                 "role": "user",
                 "content": Template(
                     format_error_template, undefined=StrictUndefined
-                ).render(
-                    actions=actions, error=error_msg, **(template_kwargs or {})
-                ),
+                ).render(actions=actions, error=error_msg, **(template_kwargs or {})),
                 "extra": {
                     "interrupt_type": "FormatError",
                     "n_actions": len(actions),
@@ -66,9 +64,9 @@ def format_observation_messages(
     """Format execution outputs into user observation messages."""
     results = []
     for output in outputs:
-        content = Template(
-            observation_template, undefined=StrictUndefined
-        ).render(output=output, **(template_vars or {}))
+        content = Template(observation_template, undefined=StrictUndefined).render(
+            output=output, **(template_vars or {})
+        )
         results.append(
             {
                 "role": "user",
@@ -110,11 +108,7 @@ def extract_prompt(
     if not new_user_contents:
         raise ValueError("No new user message to send to the model.")
     system = None
-    if (
-        n_previous_responses == 0
-        and messages
-        and messages[0].get("role") == "system"
-    ):
+    if n_previous_responses == 0 and messages and messages[0].get("role") == "system":
         system = messages[0]["content"]
     return system, "\n\n".join(reversed(new_user_contents))
 
@@ -220,7 +214,9 @@ class LlmModel:
         options = self.config.model_options | kwargs
         if self.config.api_key_env is not None:
             if "key" in options:
-                raise ValueError("key cannot be supplied when api_key_env is configured")
+                raise ValueError(
+                    "key cannot be supplied when api_key_env is configured"
+                )
             key = os.environ.get(self.config.api_key_env)
             if not key:
                 raise ValueError(
@@ -244,9 +240,7 @@ class LlmModel:
             if attempt:
                 time.sleep(self.config.retry_wait_seconds * attempt)
             try:
-                response = self._conversation.prompt(
-                    prompt, system=system, **options
-                )
+                response = self._conversation.prompt(prompt, system=system, **options)
                 content = self._read_response(response)
                 break
             except Exception as e:
@@ -298,9 +292,7 @@ class LlmModel:
 
     def _read_response(self, response):
         """Stream bounded snippets without changing the canonical response."""
-        if self.stream_callback is None or not hasattr(
-            response, "stream_events"
-        ):
+        if self.stream_callback is None or not hasattr(response, "stream_events"):
             return response.text()
         self.stream_callback("reset", "")
         reasoning = ""
@@ -309,9 +301,7 @@ class LlmModel:
         for event in response.stream_events():
             if event.type not in {"reasoning", "text"} or not event.chunk:
                 continue
-            chunk = "".join(
-                c for c in event.chunk if c in "\n\t" or ord(c) >= 32
-            )
+            chunk = "".join(c for c in event.chunk if c in "\n\t" or ord(c) >= 32)
             if event.type == "reasoning":
                 reasoning = (reasoning + chunk)[-1000:]
             else:
@@ -387,8 +377,7 @@ class LlmModel:
                 "config": {
                     "model": config_as_dict(self.config),
                     "model_type": (
-                        f"{self.__class__.__module__}."
-                        f"{self.__class__.__name__}"
+                        f"{self.__class__.__module__}.{self.__class__.__name__}"
                     ),
                 },
             }

@@ -15,9 +15,7 @@ class StreamingResponse:
         yield from self.events
 
     def text(self):
-        return "".join(
-            event.chunk for event in self.events if event.type == "text"
-        )
+        return "".join(event.chunk for event in self.events if event.type == "text")
 
     def tool_calls(self):
         return []
@@ -58,9 +56,7 @@ def test_stream_prefers_reasoning_and_preserves_final_response(monkeypatch):
             StreamEvent(type="text", chunk="Final response."),
         ]
     )
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend(response)
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend(response))
     model = LlmModel(protocol="native", retry_attempts=1)
     updates = []
     model.stream_callback = lambda source, text: updates.append((source, text))
@@ -80,9 +76,7 @@ def test_interactive_agent_forwards_stream_to_progress(monkeypatch):
             StreamEvent(type="text", chunk="done"),
         ]
     )
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend(response)
-    )
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend(response))
     model = LlmModel(protocol="native", retry_attempts=1)
     agent = InteractiveAgent(model, None)
     agent.messages = [{"role": "user", "content": "task"}]
@@ -98,12 +92,8 @@ def test_interactive_agent_forwards_stream_to_progress(monkeypatch):
 
 
 def test_stream_falls_back_to_bounded_latest_response(monkeypatch):
-    response = StreamingResponse(
-        [StreamEvent(type="text", chunk="x" * 3000 + "END")]
-    )
-    monkeypatch.setattr(
-        "scam.agent.models.llm.get_model", lambda _: Backend(response)
-    )
+    response = StreamingResponse([StreamEvent(type="text", chunk="x" * 3000 + "END")])
+    monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend(response))
     model = LlmModel(protocol="native", retry_attempts=1)
     updates = []
     model.stream_callback = lambda source, text: updates.append((source, text))

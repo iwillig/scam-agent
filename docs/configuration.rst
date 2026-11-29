@@ -53,9 +53,9 @@ time.
 Named system prompts (experimental)
 -----------------------------------
 
-The named-prompt integration currently requires an unreleased SPB resolver; it
-is not supported by the published SPB 0.4 package. For local development only,
-configure a catalog in the ``.spb`` directory next to ``scam.yml`` and set an
+The named-prompt integration uses the experimental SPB ``0.5.0rc1`` resolver;
+its API may change. Configure a catalog in the ``.spb`` directory next to
+``scam.yml`` and set an
 agent's ``system_prompt`` to its catalog key. Use ``scam_agent`` as the SPB
 harness and ``model.protocol: native``. SPB source entries may fetch Git skills;
 artifact entries require a matching manifest hash. A matching hash does not

@@ -8,7 +8,6 @@ from scam.agent.builtin_tools import BuiltinTools
 from scam.agent.environments import LocalEnvironment
 from scam.config import load_config_file
 
-
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -22,18 +21,16 @@ def test_scam_harness_tool_schemas_match_builtin_tools(tmp_path):
     assert any(target["harness"] == "scam_agent" for target in config["renders"])
 
 
-def test_scam_project_config_loads_rendered_prompt(tmp_path):
-    config = yaml.safe_load((ROOT / "scam.yml").read_text())
-    agent_config = config["agents"][config["default_agent"]]
-    assert agent_config["prompts"]["system_file"] == (
-        ".spb/build/scam_agent/project-assistant.md"
+def test_scam_project_config_resolves_named_prompt():
+    from scam.system_prompts import resolve_system_prompt
+
+    project = load_config_file(ROOT / "scam.yml")
+    agent = project["agents"][project["default_agent"]]["agent"]
+    assert agent["system_prompt_ref"] == "project-assistant"
+    assert agent["instance_template"] == "{{task}}"
+    prompt = resolve_system_prompt(
+        agent["system_prompt_root"], agent["system_prompt_ref"], "native"
     )
-    prompt_path = tmp_path / agent_config["prompts"]["system_file"]
-    prompt_path.parent.mkdir(parents=True)
-    prompt_path.write_text("Example rendered SCAM prompt.")
-    config_path = tmp_path / "scam.yml"
-    config_path.write_text(yaml.safe_dump(config))
-    project = load_config_file(config_path)
-    agent = project["agents"][project["default_agent"]]
-    assert agent["agent"]["system_template"] == "Example rendered SCAM prompt."
-    assert agent["agent"]["instance_template"] == "{{task}}"
+    assert prompt.catalog_name == "project-assistant"
+    assert "running in scam_agent" in prompt.content
+    assert "old_text" in prompt.content
