@@ -1,0 +1,73 @@
+Development
+===========
+
+The project provides `just <https://just.systems/>`_ recipes that use Pipenv.
+From the repository root, install the locked development dependencies and the
+editable application, then run the offline tests::
+
+   just setup
+   just test
+
+Use ``just --list`` to see the available recipes. The equivalent commands are
+``pipenv sync --dev``, ``pipenv run pip install -e .``, and
+``pipenv run pytest -q``. The Pipfile also defines a ``scam-agent`` script,
+so ``pipenv run scam-agent --help`` runs the local ``python -m scam`` entry
+point. The distributable console script is defined separately in
+``pyproject.toml``.
+
+Run the editable version from your PATH
+---------------------------------------
+
+To expose the editable Pipenv installation as ``scam-agent`` outside the
+checkout, first run ``just setup`` from the repository root. Then create a
+symlink to the entry point in the Pipenv virtual environment::
+
+   mkdir -p "$HOME/.local/bin"
+   ln -s "$(pipenv --venv)/bin/scam-agent" "$HOME/.local/bin/scam-agent"
+   scam-agent --help
+
+Ensure ``~/.local/bin`` is on ``PATH``. The link command does not overwrite an
+existing file or symlink: inspect any existing ``scam-agent`` command before
+replacing it. This is a local development installation, not a PyPI install.
+It imports the working checkout, so Python source edits take effect on the
+next process start. Run ``just setup`` again after changing dependencies or
+package entry points. If the Pipenv environment is removed or recreated at a
+different path, remove the stale symlink and create it again. Moving or deleting
+the checkout also breaks the editable installation.
+
+SCAM searches for ``scam.yml`` from the current directory upward. When running
+outside the project, select a config explicitly with
+``scam-agent --config /path/to/scam.yml chat`` if needed.
+
+Tests use fake models by default. The opt-in provider smoke test requires
+credentials and network access and may incur charges::
+
+   SCAM_LIVE_MODEL=your-model-id just test-live
+
+A successful response does not prove that the chosen provider supports all
+native tool-calling behavior.
+
+Build this documentation::
+
+   just docs
+
+This runs ``pipenv run sphinx-build -W -b html docs docs/_build/html`` and
+treats Sphinx warnings as errors.
+
+To build and serve the guide on the local machine instead::
+
+   just docs-serve
+
+Open http://127.0.0.1:8000/ in a browser. Press Ctrl+C to stop the server.
+Pass a different port with ``just docs-serve 8080``. The server binds to
+``127.0.0.1`` only, so browsers on other machines cannot access it directly.
+If SCAM runs on a remote machine, use SSH port forwarding, for example
+``ssh -L 8000:127.0.0.1:8000 USER@HOST``.
+
+The generated HTML also uses relative links and can normally be opened as a
+file when the whole build directory is available; some file-preview tools do
+not serve the accompanying assets. Build output is ignored by Git. The source
+is reStructuredText and the Sphinx configuration is in ``docs/conf.py``.
+
+The agent originated in Workshop and includes code adapted from mini-swe-agent.
+Review source attribution and applicable licensing before distribution.
