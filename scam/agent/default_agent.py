@@ -247,22 +247,11 @@ class DefaultAgent:
                 content=self._render_template(self.config.instance_template),
             ),
         )
-        system_text = self.messages[0]["content"]
-        resolved = self.resolved_system_prompt
-        self.prompt_provenance = {
-            "version": 1,
-            "reference": getattr(resolved, "catalog_name", None),
-            "mode": getattr(resolved, "mode", "legacy"),
-            "prompt_sha256": getattr(resolved, "sha256", None),
-            "system_sha256": hashlib.sha256(system_text.encode("utf-8")).hexdigest(),
-            "harness": getattr(resolved, "harness", None),
-            "spb_version": getattr(resolved, "spb_version", None),
-            "model": getattr(getattr(self.model, "config", None), "model_name", None),
-            "protocol": getattr(getattr(self.model, "config", None), "protocol", None),
-            "builtin_tools": sorted(tool.name for tool in self.builtin_tools.tools),
-            "mcp_tools": sorted(tool.name for tool in self.active_mcp_tools),
-            "tool_schema_sha256": self._tool_schema_hash(),
-        }
+        from scam.prompt_provenance import build_prompt_provenance
+
+        self.prompt_provenance = build_prompt_provenance(
+            self, self.messages[0]["content"]
+        )
         return self._run_loop()
 
     def _tool_schema_hash(self):

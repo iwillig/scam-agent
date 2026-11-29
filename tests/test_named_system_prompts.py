@@ -150,6 +150,11 @@ def test_project_instructions_refresh_for_new_run(tmp_path, monkeypatch):
     agent.run("one")
     first_hash = agent.prompt_provenance["system_sha256"]
     assert "First instruction." in agent.messages[0]["content"]
+    assert agent.prompt_provenance["instruction_policy"] is True
+    assert agent.prompt_provenance["instruction_inputs"][-1]["path"] == str(
+        instructions
+    )
+    assert "First instruction." not in str(agent.prompt_provenance)
     instructions.write_text("Second instruction.")
     agent.run("two", continue_session=True)
     assert "First instruction." in agent.messages[0]["content"]
@@ -193,7 +198,17 @@ def test_real_spb_source_and_artifact(tmp_path):
         )
         agent.run("example")
         assert "{% if x %}" in agent.messages[0]["content"]
-        assert agent.prompt_provenance["reference"] == name
+        record = agent.prompt_provenance
+        assert record["version"] == 2
+        assert record["reference"] == name
+        assert record["prompt_name"] == "Demo"
+        assert record["prompt_version"] == "1.0.0"
+        assert record["source_sha256"]
+        assert record["scam_version"]
+        assert record["input_provenance"] == (
+            "live_render" if name == "live" else "manifest_claim"
+        )
+        assert "{% if x %}" not in str(record)
     (spb / "artifact.md").write_text("tampered")
     agent = DefaultAgent(
         Model(),

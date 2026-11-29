@@ -29,6 +29,22 @@ The ``info`` and ``messages`` fields hold configuration, status, actions and
 observations. A trajectory can represent an incomplete run and is not a
 resume mechanism.
 
+Prompt provenance
+-----------------
+
+New prompt provenance records use version 2. They include available catalog
+identity, source and component hashes, instruction paths and hashes, the final
+system-message hash, package versions, model, protocol, and tool metadata.
+They do not add prompt text or template variable values to provenance. The
+existing messages and trajectory configuration can still contain sensitive
+content. Paths and names can also be sensitive, and hashes are not encryption.
+
+An artifact's source and component identities are claims from its manifest;
+artifact verification checks the rendered bytes, not those source files or the
+manifest's author. Missing legacy metadata remains unknown. Older records are
+still readable and evaluation comparisons warn about unavailable or differing
+fields. Keep records private and review them before sharing.
+
 Optional LLM response logging is separate and disabled by default. When
 enabled it also stores sensitive provider interactions. Chat disables this
 separate log and batch trajectory output.
