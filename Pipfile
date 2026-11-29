@@ -9,12 +9,15 @@ name = "pypi"
 llm = "*"
 python-dotenv = "*"
 click = "*"
-textual = "*"
-mcp = "*"
+textual = ">=8.2,<9"
+mcp = ">=2.3,<3"
+jinja2 = "*"
+pydantic = ">=2,<3"
 rich = "*"
 pyyaml = "*"
 
 [dev-packages]
+pytest = "*"
 
 [requires]
 python_version = "3.15"

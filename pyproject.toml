@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scam-agent"
+version = "0.1.0"
+description = "Small coding agent with metrics"
+readme = "readme.md"
+requires-python = ">=3.15"
+dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+scam = "scam.agent.cli:agent_commands"
+
+[tool.setuptools.packages.find]
+include = ["scam*"]
