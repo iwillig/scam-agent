@@ -11,6 +11,22 @@ import pytest
 from scam.agent.mcp_client import MCPConnection, MCPToolAdapter
 
 
+def test_closed_connection_rejects_operations():
+    async def exercise():
+        connection = MCPConnection({"transport": "stdio", "command": "unused"})
+        for operation in (
+            connection.list_tools(),
+            connection.call_tool("test", {}),
+            connection.read_resource("file:///test"),
+            connection.get_prompt("test"),
+            connection.__aexit__(None, None, None),
+        ):
+            with pytest.raises(RuntimeError, match="not open"):
+                await operation
+
+    asyncio.run(exercise())
+
+
 def test_stdio_session_initializes_lists_calls_and_closes(monkeypatch):
     events = []
 

@@ -3,10 +3,11 @@ from types import SimpleNamespace
 
 from textual.widgets import RichLog
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 
 
 class Agent:
+    config: SimpleNamespace
     n_calls = 0
 
     def __init__(self):
@@ -25,7 +26,7 @@ def test_commands_are_local_and_reset_context():
         async with app.run_test(size=(80, 24)) as pilot:
 
             async def submit(value):
-                app.query_one("#prompt").value = value
+                app.query_one("#prompt", PromptEditor).value = value
                 await pilot.press("enter")
                 for _ in range(100):
                     await pilot.pause(0.01)
@@ -64,7 +65,7 @@ def test_prompt_label_and_resumed_session_reset():
             assert "prompt: saved session (unknown)" in str(
                 app.query_one("#footer").render()
             )
-            app.query_one("#prompt").value = "/new"
+            app.query_one("#prompt", PromptEditor).value = "/new"
             await pilot.press("enter")
             await pilot.pause()
             assert "prompt: file: project-assistant.md" in str(
@@ -80,7 +81,7 @@ def test_exit_and_quit_commands():
     async def exercise(command):
         app = AgentChat(Agent())
         async with app.run_test() as pilot:
-            app.query_one("#prompt").value = command
+            app.query_one("#prompt", PromptEditor).value = command
             await pilot.press("enter")
             await pilot.pause()
             assert not app.is_running

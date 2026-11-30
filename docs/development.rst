@@ -8,10 +8,11 @@ editable application, then run the quality checks::
    just setup
    just check
 
-``just check`` runs lint, formatting checks, and the offline tests. Use
-``just lint``, ``just format-check``, or ``just test`` to run one check.
-``just format`` formats Python files in place. GitHub Actions runs lint,
-formatting checks, and tests on pushes and pull requests.
+``just check`` runs lint, formatting checks, ty type checks, and the offline
+tests. Use ``just lint``, ``just format-check``, ``just typecheck``, or
+``just test`` to run one check. ``just format`` formats Python files in place.
+GitHub Actions runs these checks on pushes and pull requests. ty checks the
+project using the locked Pipenv environment and its installed dependencies.
 
 Property-based tests
 --------------------

@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 from jinja2 import StrictUndefined, Template
 
@@ -75,7 +76,7 @@ class DefaultAgent:
         self.frozen_system_prompt = None
         self.resolved_system_prompt = None
         self.active_mcp_tools = []
-        self.prompt_provenance = None
+        self.prompt_provenance: dict[str, Any] | None = None
         self.message_sink = None
         self.logger = logging.getLogger("scam.agent")
         self.cost = 0.0

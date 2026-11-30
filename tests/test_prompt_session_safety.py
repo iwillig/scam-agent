@@ -5,7 +5,7 @@ import pytest
 from click.testing import CliRunner
 from textual.widgets import RichLog
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 from scam.agent.cli import agent_commands
 from scam.agent.environments import LocalEnvironment
 from scam.agent.interactive import InteractiveAgent
@@ -154,7 +154,7 @@ def test_new_instruction_load_failure_does_not_save_old_session(tmp_path, monkey
         async with app.run_test(size=(120, 30)) as pilot:
 
             async def submit(text):
-                app.query_one("#prompt").value = text
+                app.query_one("#prompt", PromptEditor).value = text
                 await pilot.press("enter")
                 for _ in range(200):
                     await pilot.pause(0.01)
@@ -192,7 +192,7 @@ def test_new_refreshes_inputs_and_fails_without_model_call(tmp_path):
         async with app.run_test(size=(120, 30)) as pilot:
 
             async def submit(text):
-                app.query_one("#prompt").value = text
+                app.query_one("#prompt", PromptEditor).value = text
                 await pilot.press("enter")
                 for _ in range(200):
                     await pilot.pause(0.01)

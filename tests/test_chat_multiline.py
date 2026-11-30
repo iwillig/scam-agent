@@ -1,6 +1,6 @@
 import asyncio
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 
 
 class Agent:
@@ -18,7 +18,7 @@ def test_multiline_editor_sends_complete_text():
         app = AgentChat(agent)
         async with app.run_test() as pilot:
             await pilot.press("a", "ctrl+j", "b")
-            assert app.query_one("#prompt").value == "a\nb"
+            assert app.query_one("#prompt", PromptEditor).value == "a\nb"
             await pilot.press("enter")
             for _ in range(100):
                 await pilot.pause(0.01)

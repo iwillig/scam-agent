@@ -21,6 +21,7 @@ cases:
     seen = []
 
     class FakeAgent:
+        frozen_system_prompt: SimpleNamespace
         messages = []
         n_calls = 0
         cost = 0

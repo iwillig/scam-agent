@@ -128,13 +128,15 @@ def _run(
         stderr=subprocess.STDOUT,
         start_new_session=os.name == "posix",
     )
+    assert process.stdout is not None  # stdout was configured as a pipe.
+    stdout = process.stdout
     chunks = []
     size = 0
     truncated = False
 
     def drain():
         nonlocal size, truncated
-        while chunk := process.stdout.read(8192):
+        while chunk := stdout.read(8192):
             remaining = 50000 - size
             if remaining > 0:
                 chunks.append(chunk[:remaining])

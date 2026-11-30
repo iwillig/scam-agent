@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from collections.abc import Callable
 
 from textual.widgets import Static
 
@@ -58,6 +59,8 @@ def test_live_view_shows_latest_model_snippet_without_touching_tools():
     release = threading.Event()
 
     class Agent:
+        progress_sink: Callable[[str], None]
+
         def run(self, task):
             self.progress_sink("[tool] read a.py")
             self.progress_sink("[model:reasoning] Checking the parser")
@@ -86,6 +89,7 @@ def test_live_view_shows_latest_model_snippet_without_touching_tools():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["model_snippet"].startswith("[model:reasoning]")
 
     try:
@@ -99,6 +103,8 @@ def test_live_view_displays_tool_count():
     release = threading.Event()
 
     class Agent:
+        progress_sink: Callable[[str], None]
+
         def run(self, task):
             self.progress_sink("[tools] calls: 3")
             started.set()
@@ -119,6 +125,7 @@ def test_live_view_displays_tool_count():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["tool_count"] == "[tools] calls: 3"
 
     try:

@@ -1,8 +1,9 @@
 import asyncio
+from collections.abc import Callable
 
 from click.testing import CliRunner
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 from scam.agent.cli import agent_commands
 from scam.agent.default_agent import DefaultAgent
 from scam.agent.environments import LocalEnvironment
@@ -77,6 +78,8 @@ def test_cli_chat_launches_selected_agent(monkeypatch, tmp_path):
 
 def test_chat_ui_multiple_turns_and_reset():
     class Agent:
+        progress_sink: Callable[[str], None]
+
         def __init__(self):
             self.calls = []
 
@@ -90,7 +93,7 @@ def test_chat_ui_multiple_turns_and_reset():
         app = AgentChat(agent)
         async with app.run_test() as pilot:
             for value in ("first", "second", "/new", "third"):
-                app.query_one("#prompt").value = value
+                app.query_one("#prompt", PromptEditor).value = value
                 await pilot.press("enter")
                 for _ in range(100):
                     await pilot.pause(0.01)

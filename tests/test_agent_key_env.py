@@ -1,4 +1,5 @@
 import json
+from typing import cast
 
 import pytest
 
@@ -42,7 +43,10 @@ def test_key_from_environment_is_passed_without_serializing(backend, monkeypatch
     monkeypatch.setenv("HF_TOKEN", "test-secret-value")
     model = LlmModel(protocol="native", api_key_env="HF_TOKEN")
     message = model.query([{"role": "user", "content": "hello"}])
-    assert model._conversation.requests[0]["key"] == "test-secret-value"
+    assert (
+        cast(Conversation, model._conversation).requests[0]["key"]
+        == "test-secret-value"
+    )
     assert "test-secret-value" not in json.dumps(model.serialize())
     assert "test-secret-value" not in json.dumps(message)
     assert model.serialize()["info"]["config"]["model"]["api_key_env"] == "HF_TOKEN"
@@ -56,7 +60,7 @@ def test_missing_key_fails_before_request(backend, monkeypatch, value):
     model = LlmModel(protocol="native", api_key_env="HF_TOKEN")
     with pytest.raises(ValueError, match="HF_TOKEN"):
         model.query([{"role": "user", "content": "hello"}])
-    assert model._conversation.requests == []
+    assert cast(Conversation, model._conversation).requests == []
 
 
 def test_openai_compatible_model_uses_explicit_key(monkeypatch):
@@ -66,7 +70,7 @@ def test_openai_compatible_model_uses_explicit_key(monkeypatch):
     remote.needs_key = None
     monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: remote)
     model = LlmModel(protocol="native", api_key_env="HF_TOKEN")
-    client = model._model.get_client("test-secret-value")
+    client = cast(Chat, model._model).get_client("test-secret-value")
     assert client.api_key == "test-secret-value"
     client.close()
 
@@ -79,4 +83,7 @@ def test_key_environment_is_read_for_each_call(backend, monkeypatch):
     messages.append({"role": "user", "content": "again"})
     monkeypatch.setenv("HF_TOKEN", "second")
     model.query(messages)
-    assert [r["key"] for r in model._conversation.requests] == ["first", "second"]
+    assert [r["key"] for r in cast(Conversation, model._conversation).requests] == [
+        "first",
+        "second",
+    ]

@@ -114,6 +114,8 @@ class MCPConnection:
 
     async def __aexit__(self, exc_type, exc, tb):
         try:
+            if self._stack is None:
+                raise RuntimeError("MCP connection is not open")
             return await self._stack.__aexit__(exc_type, exc, tb)
         finally:
             self._stack = None
@@ -125,7 +127,7 @@ class MCPConnection:
         seen = set()
         while True:
             kwargs = {"params": PaginatedRequestParams(cursor=cursor)} if cursor else {}
-            result = await getattr(self.session, method)(**kwargs)
+            result = await getattr(self._require_session(), method)(**kwargs)
             items.extend(getattr(result, field))
             cursor = result.next_cursor
             if not cursor:
@@ -137,20 +139,25 @@ class MCPConnection:
     async def list_tools(self):
         return await self._list("list_tools", "tools")
 
+    def _require_session(self):
+        if self.session is None:
+            raise RuntimeError("MCP connection is not open")
+        return self.session
+
     async def call_tool(self, name, arguments):
-        return await self.session.call_tool(name, arguments)
+        return await self._require_session().call_tool(name, arguments)
 
     async def list_resources(self):
         return await self._list("list_resources", "resources")
 
     async def read_resource(self, uri):
-        return await self.session.read_resource(uri)
+        return await self._require_session().read_resource(uri)
 
     async def list_prompts(self):
         return await self._list("list_prompts", "prompts")
 
     async def get_prompt(self, name, arguments=None):
-        return await self.session.get_prompt(name, arguments)
+        return await self._require_session().get_prompt(name, arguments)
 
 
 class MCPToolAdapter:

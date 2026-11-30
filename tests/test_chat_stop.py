@@ -1,7 +1,7 @@
 import asyncio
 import threading
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 from scam.agent.environments import LocalEnvironment
 from scam.agent.interactive import InteractiveAgent
 
@@ -61,6 +61,7 @@ def test_stop_between_serial_tools(tmp_path):
 
     def execute(action):
         executed.append(action["command"])
+        assert agent.stop_event is not None
         agent.stop_event.set()
         return {"output": "", "returncode": 0, "exception_info": ""}
 
@@ -82,7 +83,7 @@ def test_ctrl_c_requests_stop_and_requires_new_session(tmp_path):
         agent = InteractiveAgent(model, LocalEnvironment(cwd=str(tmp_path)))
         app = AgentChat(agent)
         async with app.run_test() as pilot:
-            app.query_one("#prompt").value = "task"
+            app.query_one("#prompt", PromptEditor).value = "task"
             await pilot.press("enter")
             for _ in range(100):
                 await pilot.pause(0.01)
@@ -100,7 +101,7 @@ def test_ctrl_c_requests_stop_and_requires_new_session(tmp_path):
             assert not app.busy
             assert app.failed
             assert not (tmp_path / "should-not-exist").exists()
-            app.query_one("#prompt").value = "/new"
+            app.query_one("#prompt", PromptEditor).value = "/new"
             await pilot.press("enter")
             await pilot.pause()
             assert not app.failed

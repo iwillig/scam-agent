@@ -17,7 +17,7 @@ class Progress(Message):
         self.text = text
 
 
-class AgentLiveView(App):
+class AgentLiveView(App[dict]):
     """Run a synchronous agent in a worker while the UI remains responsive."""
 
     CSS = """
@@ -105,6 +105,9 @@ class AgentLiveView(App):
     def on_worker_state_changed(self, event: Worker.StateChanged):
         if event.state == WorkerState.SUCCESS:
             outcome = event.worker.result
+            if outcome is None:
+                self.exit({"error": RuntimeError("Agent worker returned no result")})
+                return
             outcome["tool_history"] = list(self.tool_history)
             outcome["tool_count"] = self.latest_tool_count
             if self.latest_thinking != "No model output yet":

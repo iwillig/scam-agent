@@ -1,3 +1,5 @@
+from typing import Any
+
 import llm
 
 from scam.agent.models import LlmModel
@@ -56,7 +58,7 @@ def test_restored_conversation_retains_tool_results(monkeypatch):
 
     monkeypatch.setattr("scam.agent.models.llm.get_model", lambda _: Backend())
     model = LlmModel(protocol="native")
-    messages = [{"role": "user", "content": "read it"}]
+    messages: list[dict[str, Any]] = [{"role": "user", "content": "read it"}]
     action = model.query(messages)
     observations = model.format_observation_messages(
         action, [{"output": "file contents"}]

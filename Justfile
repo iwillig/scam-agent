@@ -27,8 +27,12 @@ format:
 format-check:
     pipenv run ruff format --check .
 
-# Run lint, formatting checks, and offline tests.
-check: lint format-check test
+# Type-check Python code and tests in the Pipenv environment.
+typecheck:
+    pipenv run ty check
+
+# Run lint, formatting, type checks, and offline tests.
+check: lint format-check typecheck test
 
 # Run the offline test suite.
 test:

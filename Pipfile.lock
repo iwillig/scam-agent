@@ -1,7 +1,7 @@
 {
     "_meta": {
         "hash": {
-            "sha256": "6821097e9a4e09cca6e07768c611c45fed60267787296bfef1c4197ee195dae3"
+            "sha256": "fa8ddc15c94fe06a908a433939250114fff32ffc340554fe3e4ed1700af8be34"
         },
         "pipfile-spec": 6,
         "requires": {
@@ -3571,6 +3571,31 @@
             ],
             "markers": "python_version >= '3.9'",
             "version": "==2.0.0"
+        },
+        "ty": {
+            "hashes": [
+                "sha256:0d97342cbd1a569bcdc488d5c84712080000759a6d50c0a2dfe16ad6093aa82c",
+                "sha256:28382e1cc079a17fd973f44257ba37c9348922c91225d59543fb5500fdb7ce70",
+                "sha256:291d947efa3e7c2adc533655611cdbbec60185c3900293afc981ec13201d09c0",
+                "sha256:45a1c6a1a3c554bc0867d284887ae8c90bf410c21da03c9dee679935ed1dbbc6",
+                "sha256:491cb420b060ac24bb25e1fc3ed64402f337e334ac8aaf1be03e14db387b75c7",
+                "sha256:4d2579c324f1e1901b3eca8d00174415e26a31acab7d922bd1b9c6c06aa82d25",
+                "sha256:632336df59ceb5eb870da7639c03fcd2464c02b2b02946d428912c8ea9fba236",
+                "sha256:6825b6c81ffdac588e89642e5acc1263f2026d081fc8750011ee7f57813a6ace",
+                "sha256:68aff149c0037b8f145dae58103074814d2e7c2bdf86f75c6fb84e9658970fcf",
+                "sha256:6b1b0ba0b9337f3ad665c15bcc0a25adde737adb51b7e9dbb69095283146414f",
+                "sha256:8c114b675af4e5fbc5e3670448ffd934a289b020344335f964ea477e861d322a",
+                "sha256:92aabf833ae1ab4fc3494b9e9950d2384e403fcf8979a481dc25058c67cf62b1",
+                "sha256:9d2d0a9492583d3046cf9c3466e51395ad760a766cd5a4d39eebc540bb4135e4",
+                "sha256:9f7d6ccebe34c122a55bc64903151c370739b63cd8fdf0d417627aab3016701f",
+                "sha256:ad3485c1c81380e80aeab637d0a04a2c40fa301ac61a5f6a67120cac3beba6ad",
+                "sha256:b5c66cdfcbacb6cacb90e19b17f3dfd0d46057810250802b1d7f5b6aea68e34d",
+                "sha256:dcfda1c5188e3e75c30d0d4cf083660f966f2bd8ed9611752ffb2b664760ec6a",
+                "sha256:e1f4bf56be566ae926d1c2255bec9887b1222946045b74dbb593abbe058b6812"
+            ],
+            "index": "pypi",
+            "markers": "python_version >= '3.8'",
+            "version": "==0.0.114"
         },
         "urllib3": {
             "hashes": [

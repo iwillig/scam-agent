@@ -13,7 +13,7 @@ license-files = ["LICENSE", "LICENSES/*.txt"]
 dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3", "sqlalchemy>=2,<3", "system-prompt-builder==0.5.0rc1"]
 
 [project.optional-dependencies]
-dev = ["pytest", "sphinx>=8,<10", "ruff==0.17.6", "hypothesis==6.170.26"]
+dev = ["pytest", "sphinx>=8,<10", "ruff==0.17.6", "hypothesis==6.170.26", "ty==0.0.114"]
 
 [project.scripts]
 scam-agent = "scam.agent.cli:agent_commands"
