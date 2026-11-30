@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Small coding agent with metrics"
 readme = "readme.md"
 requires-python = ">=3.15"
+license = "AGPL-3.0-or-later"
+license-files = ["LICENSE", "LICENSES/*.txt"]
 dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3", "sqlalchemy>=2,<3", "system-prompt-builder==0.5.0rc1"]
 
 [project.optional-dependencies]

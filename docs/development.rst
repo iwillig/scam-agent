@@ -74,4 +74,8 @@ not serve the accompanying assets. Build output is ignored by Git. The source
 is reStructuredText and the Sphinx configuration is in ``docs/conf.py``.
 
 The agent originated in Workshop and includes code adapted from mini-swe-agent.
-Review source attribution and applicable licensing before distribution.
+SCAM is licensed under AGPL-3.0-or-later; see ``LICENSE``. The mini-swe-agent
+MIT notice is in ``LICENSES/mini-swe-agent.txt``. The project also requires
+System Prompt Builder, which is AGPL-3.0-or-later. The exact mini-swe-agent
+revision used for the original Workshop adaptation has not been established.
+Review source attribution and applicable obligations before distribution.
