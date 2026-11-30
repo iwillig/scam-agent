@@ -45,6 +45,13 @@ manifest's author. Missing legacy metadata remains unknown. Older records are
 still readable and evaluation comparisons warn about unavailable or differing
 fields. Keep records private and review them before sharing.
 
+The exact ``system_sha256`` always hashes the message sent to the model. New
+records also contain a comparison hash that normalizes workspace paths only in
+SCAM-generated instruction headers. Prompt text, instruction contents and
+external instruction paths are not normalized. Matching comparison hashes do
+not mean the exact messages or full run inputs are identical. Older records may
+not have this comparison hash.
+
 Optional LLM response logging is separate and disabled by default. When
 enabled it also stores sensitive provider interactions. Chat disables this
 separate log and batch trajectory output.

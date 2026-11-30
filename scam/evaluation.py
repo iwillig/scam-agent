@@ -120,6 +120,18 @@ def _provenance_warnings(left, right):
             warnings.append(f"{field} is unknown in one or both runs.")
         elif left[field] != right[field]:
             warnings.append(f"{field} differs between runs.")
+    if (
+        left.get("system_sha256") is not None
+        and right.get("system_sha256") is not None
+        and left["system_sha256"] != right["system_sha256"]
+        and left.get("system_comparison_scheme") == "workspace-instruction-headers-v1"
+        and right.get("system_comparison_scheme") == "workspace-instruction-headers-v1"
+        and left.get("system_comparison_sha256") is not None
+        and left["system_comparison_sha256"] == right.get("system_comparison_sha256")
+    ):
+        warnings.append(
+            "Workspace-normalized system hashes match; exact system messages still differ."
+        )
     return warnings
 
 

@@ -1,0 +1,230 @@
+import asyncio
+from types import SimpleNamespace
+
+import pytest
+from click.testing import CliRunner
+from textual.widgets import RichLog
+
+from scam.agent.chat_view import AgentChat
+from scam.agent.cli import agent_commands
+from scam.agent.environments import LocalEnvironment
+from scam.agent.interactive import InteractiveAgent
+from scam.storage import Storage
+
+
+class Model:
+    config = SimpleNamespace(protocol="native", model_name="fake")
+
+    def __init__(self):
+        self.histories = []
+        self.restored = None
+
+    def reset(self):
+        pass
+
+    def format_message(self, **kwargs):
+        return kwargs
+
+    def get_template_vars(self):
+        return {}
+
+    def serialize(self):
+        return {}
+
+    def query(self, messages):
+        self.histories.append(list(messages))
+        return {"role": "assistant", "content": "done", "extra": {"native_final": True}}
+
+    def export_conversation(self):
+        return [{"saved": True}]
+
+    def restore_conversation(self, conversation, count):
+        self.restored = (conversation, count)
+
+
+def project(tmp_path):
+    spb = tmp_path / ".spb"
+    (spb / "prompts").mkdir(parents=True)
+    (spb / "config.yaml").write_text(
+        "version: 1\nsupport_harness: [scam_agent]\n"
+        "tool_provider_metadata: {scam_agent: {tools: []}}\n"
+        "prompts:\n  live: {kind: source, prompt: .spb/prompts/p.md, "
+        "harness: scam_agent}\n"
+    )
+    prompt = spb / "prompts/p.md"
+    prompt.write_text("---\nname: Demo\nversion: 1.0.0\nskills: []\n---\nOriginal.\n")
+    config = tmp_path / "scam.yml"
+    config.write_text("""version: 1
+default_agent: x
+agents:
+  x:
+    system_prompt: live
+    project_instructions: true
+    model: {model_name: fake, protocol: native}
+""")
+    return prompt, config
+
+
+def make_agent(tmp_path):
+    return InteractiveAgent(
+        Model(),
+        LocalEnvironment(cwd=str(tmp_path)),
+        system_prompt_ref="live",
+        system_prompt_root=str(tmp_path),
+        system_prompt_name="live",
+        project_instructions_enabled=True,
+        instance_template="{{ task }}",
+    )
+
+
+@pytest.mark.parametrize("old_record", [False, True])
+def test_resume_keeps_stored_prompt_if_sources_disappear(
+    tmp_path, monkeypatch, old_record
+):
+    prompt, config = project(tmp_path)
+    instructions = tmp_path / "AGENTS.md"
+    instructions.write_text("Original instructions")
+    original = make_agent(tmp_path)
+    original.run("first")
+    system = original.messages[0]["content"]
+    storage = Storage(tmp_path / "private" / "data.sqlite")
+    session = storage.start_session(tmp_path, "fake")
+    record = {
+        "messages": original.messages,
+        "conversation": original.model.export_conversation(),
+    }
+    if not old_record:
+        record["prompt_provenance"] = original.prompt_provenance
+    storage.save_session(session, "Submitted", record)
+    prompt.unlink()
+    instructions.unlink()
+    resumed = make_agent(tmp_path)
+    captured = {}
+    monkeypatch.setattr("scam.agent.cli.build_agent", lambda _: resumed)
+    monkeypatch.setattr("scam.storage.Storage", lambda: storage)
+
+    def open_chat(app):
+        captured["app"] = app
+        resumed.run("follow up", continue_session=True)
+
+    monkeypatch.setattr(AgentChat, "run", open_chat)
+    result = CliRunner().invoke(
+        agent_commands,
+        ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
+    )
+    assert result.exit_code == 0, result.output
+    assert resumed.model.restored is not None
+    assert resumed.model.histories[0][0]["content"] == system
+    assert "Original instructions" in system
+    assert resumed.prompt_provenance == (
+        None if old_record else original.prompt_provenance
+    )
+    assert captured["app"].has_turn
+
+
+@pytest.mark.parametrize("status", ["running", "Error", "Stopped"])
+def test_interrupted_session_is_not_replayed(tmp_path, monkeypatch, status):
+    _, config = project(tmp_path)
+    storage = Storage(tmp_path / "private" / "data.sqlite")
+    session = storage.start_session(tmp_path, "fake")
+    storage.save_session(
+        session, status, {"messages": [], "conversation": [{"saved": True}]}
+    )
+    agent = make_agent(tmp_path)
+    monkeypatch.setattr("scam.agent.cli.build_agent", lambda _: agent)
+    monkeypatch.setattr("scam.storage.Storage", lambda: storage)
+    result = CliRunner().invoke(
+        agent_commands,
+        ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
+    )
+    assert result.exit_code != 0
+    assert "Only safely completed sessions" in result.output
+    assert not agent.model.histories
+    assert agent.model.restored is None
+
+
+def test_new_instruction_load_failure_does_not_save_old_session(tmp_path, monkeypatch):
+    project(tmp_path)
+    agent = make_agent(tmp_path)
+    agent.config.project_instructions_enabled = None
+    storage = Storage(tmp_path / "private" / "data.sqlite")
+
+    async def exercise():
+        app = AgentChat(agent, storage=storage)
+        async with app.run_test(size=(120, 30)) as pilot:
+
+            async def submit(text):
+                app.query_one("#prompt").value = text
+                await pilot.press("enter")
+                for _ in range(200):
+                    await pilot.pause(0.01)
+                    if not app.busy:
+                        break
+                assert not app.busy
+
+            await submit("first")
+            assert agent.model.histories
+            await submit("/new")
+
+            def fail(_):
+                raise OSError("instructions unavailable")
+
+            monkeypatch.setattr("scam.instructions.load_project_instructions", fail)
+            await submit("second")
+            record = storage.get_session(app.session_id)
+            assert record["status"] == "Error"
+            assert record["record"]["messages"] == []
+            assert record["record"]["prompt_provenance"] is None
+            assert len(agent.model.histories) == 1
+
+    asyncio.run(exercise())
+
+
+def test_new_refreshes_inputs_and_fails_without_model_call(tmp_path):
+    prompt, _ = project(tmp_path)
+    instructions = tmp_path / "AGENTS.md"
+    instructions.write_text("First instruction")
+    agent = make_agent(tmp_path)
+    storage = Storage(tmp_path / "private" / "db.sqlite")
+
+    async def exercise():
+        app = AgentChat(agent, storage=storage)
+        async with app.run_test(size=(120, 30)) as pilot:
+
+            async def submit(text):
+                app.query_one("#prompt").value = text
+                await pilot.press("enter")
+                for _ in range(200):
+                    await pilot.pause(0.01)
+                    if not app.busy:
+                        break
+                assert not app.busy
+
+            await submit("first")
+            prompt.write_text(
+                "---\nname: Demo\nversion: 1.0.0\nskills: []\n---\nChanged.\n"
+            )
+            instructions.write_text("Changed instruction")
+            await submit("/new")
+            await submit("second")
+            previous_session = app.session_id
+            previous_record = storage.get_session(previous_session)
+            assert "Changed." in agent.model.histories[-1][0]["content"]
+            assert "Changed instruction" in agent.model.histories[-1][0]["content"]
+            prompt.unlink()
+            await submit("/new")
+            await submit("third")
+            assert len(agent.model.histories) == 2
+            failed_record = storage.get_session(app.session_id)
+            assert app.session_id != previous_session
+            assert failed_record["status"] == "Error"
+            assert failed_record["record"]["messages"] == []
+            assert failed_record["record"]["prompt_provenance"] is None
+            assert failed_record["record"]["model_calls"] == 0
+            assert storage.get_session(previous_session) == previous_record
+            assert app.failed
+            assert "Error:" in "\n".join(
+                line.text for line in app.query_one(RichLog).lines
+            )
+
+    asyncio.run(exercise())

@@ -260,6 +260,8 @@ class AgentChat(App):
                 "Ctrl+C stops after the current operation, or quits between turns. Tools run without approval."
             )
         elif command == "/new":
+            if reset := getattr(self.agent, "reset_session_state", None):
+                reset()
             self.has_turn = False
             self.failed = False
             self.session_id = None

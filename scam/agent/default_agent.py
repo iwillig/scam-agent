@@ -132,6 +132,7 @@ class DefaultAgent:
         primary_error = None
         try:
             if not kwargs.get("continue_session", False):
+                self.reset_session_state()
                 self._prepare_system_prompt()
             for provider in self.tool_providers:
                 if start_run := getattr(provider, "start_run", None):
@@ -177,6 +178,16 @@ class DefaultAgent:
                         result["cleanup_warning"] = warning
         return result
 
+    def reset_session_state(self):
+        """Discard prior run state before preparing a new session."""
+        self.messages = []
+        self.cost = 0.0
+        self.n_calls = 0
+        self.n_consecutive_format_errors = 0
+        self.prompt_provenance = None
+        self.resolved_system_prompt = None
+        self._start_time = time.time()
+
     def _prepare_system_prompt(self):
         if self.config.system_prompt_ref:
             from scam.system_prompts import resolve_system_prompt
@@ -216,41 +227,41 @@ class DefaultAgent:
             self.n_consecutive_format_errors = 0
             return self._run_loop()
         self.extra_template_vars = {"task": task, **kwargs}
-        self.messages = []
-        self.cost = 0.0
-        self.n_calls = 0
-        self.n_consecutive_format_errors = 0
-        self._start_time = time.time()
         if reset := getattr(self.model, "reset", None):
             reset()
+        prompt_text = (
+            self.resolved_system_prompt.content
+            if self.resolved_system_prompt is not None
+            else self._render_template(
+                Path(self.config.system_template_path).read_text(encoding="utf-8")
+                if self.config.system_template_path
+                else self.config.system_template
+            )
+        )
+        system_text = prompt_text + "".join(
+            f"\n\nProject instructions ({path}):\n{text}"
+            for path, text in self.project_instructions
+        )
         self.add_messages(
-            self.model.format_message(
-                role="system",
-                content=(
-                    self.resolved_system_prompt.content
-                    if self.resolved_system_prompt is not None
-                    else self._render_template(
-                        Path(self.config.system_template_path).read_text(
-                            encoding="utf-8"
-                        )
-                        if self.config.system_template_path
-                        else self.config.system_template
-                    )
-                )
-                + "".join(
-                    f"\n\nProject instructions ({path}):\n{text}"
-                    for path, text in self.project_instructions
-                ),
-            ),
+            self.model.format_message(role="system", content=system_text),
             self.model.format_message(
                 role="user",
                 content=self._render_template(self.config.instance_template),
             ),
         )
-        from scam.prompt_provenance import build_prompt_provenance
+        from scam.prompt_provenance import (
+            build_prompt_provenance,
+            comparison_system_text,
+        )
 
+        actual_text = self.messages[0]["content"]
+        comparison_text = (
+            comparison_system_text(self, prompt_text)
+            if actual_text == system_text
+            else None
+        )
         self.prompt_provenance = build_prompt_provenance(
-            self, self.messages[0]["content"]
+            self, actual_text, comparison_text
         )
         return self._run_loop()
 

@@ -1,7 +1,9 @@
 """Build bounded prompt provenance without storing template variables or text."""
 
 import hashlib
+import os
 from importlib.metadata import PackageNotFoundError, version
+from pathlib import Path
 
 
 def _distribution_version():
@@ -25,7 +27,23 @@ def _parts(parts):
     return None if parts is None else [_part(part) for part in parts]
 
 
-def build_prompt_provenance(agent, system_text):
+def comparison_system_text(agent, prompt_text):
+    """Normalize only workspace paths in generated instruction headers."""
+    env_config = getattr(agent.env, "config", None)
+    root = Path(getattr(env_config, "cwd", None) or os.getcwd()).resolve()
+    pieces = [prompt_text]
+    for path, text in agent.project_instructions:
+        try:
+            relative = Path(path).relative_to(root)
+        except ValueError:
+            label = str(path)
+        else:
+            label = f"<workspace>/{relative.as_posix()}"
+        pieces.append(f"\n\nProject instructions ({label}):\n{text}")
+    return "".join(pieces)
+
+
+def build_prompt_provenance(agent, system_text, comparison_text=None):
     """Return metadata for the system text composed for this new session."""
     resolved = agent.resolved_system_prompt
     instructions = [
@@ -58,6 +76,14 @@ def build_prompt_provenance(agent, system_text):
         ),
         "prompt_sha256": getattr(resolved, "sha256", None),
         "system_sha256": hashlib.sha256(system_text.encode("utf-8")).hexdigest(),
+        "system_comparison_sha256": (
+            hashlib.sha256(comparison_text.encode("utf-8")).hexdigest()
+            if comparison_text is not None
+            else None
+        ),
+        "system_comparison_scheme": (
+            "workspace-instruction-headers-v1" if comparison_text is not None else None
+        ),
         "instruction_policy": agent.config.project_instructions_enabled,
         "instruction_inputs": instructions,
         "harness": getattr(resolved, "harness", None),
