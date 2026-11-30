@@ -13,6 +13,28 @@ editable application, then run the quality checks::
 ``just format`` formats Python files in place. GitHub Actions runs lint,
 formatting checks, and tests on pushes and pull requests.
 
+Property-based tests
+--------------------
+
+``just test-property`` runs the bounded Hypothesis tests. They generate storage,
+configuration, provenance, CLI, and safe headless chat inputs using isolated
+state and fake models. They do not provide a sandbox or cover terminal escape
+sequences. CI runs these tests as part of ``just test``.
+
+The tests set explicit maximum example counts: 8–15 for chat, 12 for CLI,
+20–50 for other generated properties. Hypothesis can run fewer examples when
+the input space is exhausted, or additional examples when shrinking failures.
+For a longer local exploration, temporarily increase a test's ``max_examples``
+and rerun it. Use ``pipenv run pytest -q tests/test_properties.py
+--hypothesis-show-statistics`` to inspect generated examples. Hypothesis stores
+reusable failure examples under the ignored ``.hypothesis/`` directory; keep it
+private. To reproduce a failure, use the reported example or
+``--hypothesis-seed=NUMBER`` when a seed is available. Add a focused regression
+test for a discovered bug. Avoid printing sensitive generated values.
+
+Headless Textual tests do not exercise a real terminal. A PTY or Bombadil smoke
+test may be added separately if a terminal-specific issue needs coverage.
+
 Use ``just --list`` to see the available recipes. ``just setup`` runs
 ``pipenv sync --dev`` and installs the project in editable mode. The Pipfile also defines a ``scam-agent`` script,
 so ``pipenv run scam-agent --help`` runs the local ``python -m scam`` entry
