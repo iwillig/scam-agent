@@ -34,6 +34,10 @@ check: lint format-check test
 test:
     pipenv run pytest -q
 
+# Run the property-based tests only.
+test-property:
+    pipenv run pytest -q tests/test_properties.py tests/test_chat_properties.py
+
 # Build the Sphinx HTML documentation; treat warnings as errors.
 docs:
     pipenv run sphinx-build -W -b html docs docs/_build/html
