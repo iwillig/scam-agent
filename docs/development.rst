@@ -78,4 +78,8 @@ SCAM is licensed under AGPL-3.0-or-later; see ``LICENSE``. The mini-swe-agent
 MIT notice is in ``LICENSES/mini-swe-agent.txt``. The project also requires
 System Prompt Builder, which is AGPL-3.0-or-later. The exact mini-swe-agent
 revision used for the original Workshop adaptation has not been established.
-Review source attribution and applicable obligations before distribution.
+The Workshop agent code already described itself as a mini-swe-agent
+re-implementation in `commit 0e802da <https://github.com/iwillig/workshop/commit/0e802da6c9e5da91f69d8e9ae56f54f58a292600>`_.
+That is evidence of the adaptation, not proof of the upstream revision or the
+exact extraction point. Review attribution and applicable obligations before
+distribution.
