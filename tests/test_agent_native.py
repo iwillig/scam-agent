@@ -1,4 +1,5 @@
 import sys
+from typing import cast
 
 import llm
 
@@ -82,8 +83,9 @@ if __name__ == "__main__":
     result = agent.run("task")
     assert result["exit_status"] == "Submitted"
     assert result["submission"] == "done"
-    assert "hi" in agent.model._conversation.requests[1][1]["tool_results"][0].output
-    names = {tool.name for tool in agent.model._conversation.requests[0][1]["tools"]}
+    conversation = cast(Conversation, agent.model._conversation)
+    assert "hi" in conversation.requests[1][1]["tool_results"][0].output
+    names = {tool.name for tool in conversation.requests[0][1]["tools"]}
     assert {"read", "edit", "bash", "mcp__demo__echo"} <= names
     assert agent.run("second task")["exit_status"] == "Submitted"
 
@@ -146,8 +148,9 @@ def test_native_model_passes_tool_calls_and_results(monkeypatch):
     ]
     final = model.query(messages)
     assert final["extra"]["native_final"] is True
-    assert model._conversation.requests[0][1]["tools"] == model.native_tools
-    result = model._conversation.requests[1][1]["tool_results"][0]
+    conversation = cast(Conversation, model._conversation)
+    assert conversation.requests[0][1]["tools"] == model.native_tools
+    result = conversation.requests[1][1]["tool_results"][0]
     assert result.name == "mcp__demo__echo"
     assert result.tool_call_id == "call-1"
     assert result.output == "hi"

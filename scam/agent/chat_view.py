@@ -300,7 +300,8 @@ class AgentChat(App):
             ToolResult(action, result)
         )
         if self.storage is not None:
-            self.agent.message_sink = lambda messages: self.storage.save_session(
+            storage = self.storage
+            self.agent.message_sink = lambda messages: storage.save_session(
                 self.session_id, "running", {"messages": messages}
             )
         try:

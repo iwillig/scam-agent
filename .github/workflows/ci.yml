@@ -25,5 +25,7 @@ jobs:
         run: just lint
       - name: Check formatting
         run: just format-check
+      - name: Type check
+        run: just typecheck
       - name: Test
         run: just test

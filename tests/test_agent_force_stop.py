@@ -36,6 +36,7 @@ def test_textual_ctrl_c_stops_supervised_worker(tmp_path):
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["result"]["exit_status"] == "UserInterruption"
             assert time.monotonic() - now < 3
 

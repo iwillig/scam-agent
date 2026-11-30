@@ -39,9 +39,11 @@ class SupervisedAgent:
                 start_new_session=True,
             )
             process = self._process
+        assert process.stdin is not None and process.stdout is not None
+        stdin, stdout = process.stdin, process.stdout
         try:
             try:
-                process.stdin.write(
+                stdin.write(
                     json.dumps(
                         {
                             "config": self.config,
@@ -52,12 +54,12 @@ class SupervisedAgent:
                     )
                     + "\n"
                 )
-                process.stdin.close()
+                stdin.close()
             except BrokenPipeError:
                 pass
             result = None
             error = None
-            for line in process.stdout:
+            for line in stdout:
                 try:
                     event = json.loads(line)
                 except ValueError, TypeError:
@@ -79,7 +81,7 @@ class SupervisedAgent:
                 )
             return result
         finally:
-            process.stdout.close()
+            stdout.close()
             with self._lock:
                 self._process = None
 

@@ -19,6 +19,7 @@ sqlalchemy = "<3,>=2"
 system-prompt-builder = "==0.5.0rc1"
 
 [dev-packages]
+ty = "==0.0.114"
 hypothesis = "==6.170.26"
 ruff = "==0.17.6"
 pytest = "*"

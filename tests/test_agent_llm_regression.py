@@ -1,3 +1,5 @@
+from typing import cast
+
 from scam.agent.default_agent import DefaultAgent
 from scam.agent.environments import LocalEnvironment
 from scam.agent.models import LlmModel
@@ -48,4 +50,4 @@ def test_real_model_recovers_from_malformed_response(monkeypatch):
         m["role"] == "assistant" and m["content"] == "invalid response"
         for m in agent.messages
     )
-    assert "Format error" in model._conversation.prompts[1]
+    assert "Format error" in cast(Conversation, model._conversation).prompts[1]

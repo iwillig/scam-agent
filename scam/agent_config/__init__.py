@@ -5,10 +5,11 @@ The ``*_class`` keys select a registry name or a dotted import path.
 """
 
 import importlib
+from collections.abc import Mapping
 from pathlib import Path
 
 
-def resolve_class(name: str, registry: dict[str, type]) -> type:
+def resolve_class(name: str, registry: Mapping[str, type]) -> type:
     """Resolve a registry name or dotted import path to a class."""
     if name in registry:
         return registry[name]

@@ -1,5 +1,6 @@
 import asyncio
 import threading
+from collections.abc import Callable
 
 from textual.widgets import Static
 
@@ -11,10 +12,11 @@ def test_live_view_updates_while_agent_is_blocked():
     release = threading.Event()
 
     class Agent:
-        progress_sink = None
+        progress_sink: Callable[[str], None] | None = None
         stop_event = None
 
         def run(self, task):
+            assert self.progress_sink is not None
             self.progress_sink("Waiting for model")
             started.set()
             release.wait(timeout=5)
@@ -38,6 +40,7 @@ def test_live_view_updates_while_agent_is_blocked():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["result"]["submission"] == "done"
 
     try:
@@ -51,6 +54,8 @@ def test_recent_tool_calls_remain_visible_while_waiting():
     release = threading.Event()
 
     class Agent:
+        progress_sink: Callable[[str], None]
+
         def run(self, task):
             for i in range(12):
                 self.progress_sink(f"[tool] read file{i}.py")
@@ -79,6 +84,7 @@ def test_recent_tool_calls_remain_visible_while_waiting():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["tool_history"][-1] == "[tool] read file11.py"
 
     try:
@@ -124,6 +130,7 @@ def test_live_view_exits_with_worker_exception():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert str(app.return_value["error"]) == "model failed"
 
     asyncio.run(run())
@@ -270,6 +277,7 @@ def test_ctrl_c_waits_for_worker_to_finish():
                 if app.return_value is not None:
                     break
                 await pilot.pause(0.05)
+            assert app.return_value is not None
             assert app.return_value["result"]["exit_status"] == "UserInterruption"
 
     try:
@@ -282,4 +290,5 @@ def test_live_view_stop_requests_cancellation():
     agent = type("Agent", (), {"stop_event": None})()
     app = AgentLiveView(agent, "task")
     app.action_request_stop()
-    assert agent.stop_event.is_set()
+    assert agent.stop_event is app.stop_event
+    assert app.stop_event.is_set()

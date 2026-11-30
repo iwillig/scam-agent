@@ -14,10 +14,10 @@ class MCPRuntime:
         self.servers = dict(servers)
         self.tools = []
         self.adapters = {}
-        self._ready = Future()
-        self._thread = None
-        self._loop = None
-        self._stop = None
+        self._ready: Future[None] = Future()
+        self._thread: threading.Thread | None = None
+        self._loop: asyncio.AbstractEventLoop | None = None
+        self._stop: asyncio.Event | None = None
 
     def __enter__(self):
         self._ready = Future()
@@ -30,11 +30,15 @@ class MCPRuntime:
         try:
             self._ready.result(timeout=60)
         except BaseException:
-            if self._loop and self._stop:
-                self._loop.call_soon_threadsafe(self._stop.set)
+            self._request_stop()
             self._thread.join(timeout=5)
             raise
         return self
+
+    def _request_stop(self):
+        loop, stop = self._loop, self._stop
+        if loop is not None and stop is not None:
+            loop.call_soon_threadsafe(stop.set)
 
     def _run(self):
         try:
@@ -68,6 +72,12 @@ class MCPRuntime:
                 "returncode": 1,
                 "exception_info": "",
             }
+        if self._loop is None:
+            return {
+                "output": "MCP runtime is not running",
+                "returncode": 1,
+                "exception_info": "",
+            }
         future = asyncio.run_coroutine_threadsafe(
             adapter.call(name, action.get("arguments", {})), self._loop
         )
@@ -93,6 +103,8 @@ class MCPRuntime:
             }
 
     def __exit__(self, *args):
+        if self._loop is None or self._stop is None or self._thread is None:
+            raise RuntimeError("MCP runtime was not started")
         self._loop.call_soon_threadsafe(self._stop.set)
         self._thread.join(timeout=10)
         if self._thread.is_alive():

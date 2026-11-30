@@ -1,11 +1,14 @@
 import asyncio
+from collections.abc import Callable
 
 from textual.widgets import RichLog
 
-from scam.agent.chat_view import AgentChat
+from scam.agent.chat_view import AgentChat, PromptEditor
 
 
 class Agent:
+    progress_sink: Callable[[str], None]
+
     def run(self, task, **kwargs):
         self.progress_sink("[tool] literal **tool output**")
         return {
@@ -18,7 +21,7 @@ def test_chat_renders_markdown_without_changing_tool_or_user_text():
     async def exercise():
         app = AgentChat(Agent())
         async with app.run_test(size=(80, 24)) as pilot:
-            app.query_one("#prompt").value = "literal **user text**"
+            app.query_one("#prompt", PromptEditor).value = "literal **user text**"
             await pilot.press("enter")
             for _ in range(100):
                 await pilot.pause(0.01)

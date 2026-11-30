@@ -106,6 +106,7 @@ def test_literal_prompt_is_refreshed_only_for_new_sessions(tmp_path, monkeypatch
     )
     agent.run("first")
     assert agent.messages[0]["content"] == "Literal {{ task }} {% if x %}"
+    assert agent.prompt_provenance is not None
     assert agent.prompt_provenance["system_sha256"]
     agent.run("next", continue_session=True)
     assert len(calls) == 1
@@ -148,6 +149,7 @@ def test_project_instructions_refresh_for_new_run(tmp_path, monkeypatch):
         instance_template="{{ task }}",
     )
     agent.run("one")
+    assert agent.prompt_provenance is not None
     first_hash = agent.prompt_provenance["system_sha256"]
     assert "First instruction." in agent.messages[0]["content"]
     assert agent.prompt_provenance["instruction_policy"] is True
@@ -157,9 +159,11 @@ def test_project_instructions_refresh_for_new_run(tmp_path, monkeypatch):
     assert "First instruction." not in str(agent.prompt_provenance)
     instructions.write_text("Second instruction.")
     agent.run("two", continue_session=True)
+    assert agent.prompt_provenance is not None
     assert "First instruction." in agent.messages[0]["content"]
     assert agent.prompt_provenance["system_sha256"] == first_hash
     agent.run("new")
+    assert agent.prompt_provenance is not None
     assert "Second instruction." in agent.messages[0]["content"]
     assert agent.prompt_provenance["system_sha256"] != first_hash
 
@@ -199,6 +203,7 @@ def test_real_spb_source_and_artifact(tmp_path):
         agent.run("example")
         assert "{% if x %}" in agent.messages[0]["content"]
         record = agent.prompt_provenance
+        assert record is not None
         assert record["version"] == 2
         assert record["reference"] == name
         assert record["prompt_name"] == "Demo"

@@ -167,6 +167,8 @@ class LlmModel:
         import sqlite_utils
 
         path = self._log_database
+        if path is None:
+            raise RuntimeError("LLM log database is not configured")
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0)
         fd = os.open(path, flags, 0o600)
@@ -246,7 +248,9 @@ class LlmModel:
             except Exception as e:
                 last_error = e
         else:
-            raise last_error  # type: ignore[misc]
+            if last_error is None:
+                raise RuntimeError("Model query was not attempted")
+            raise last_error
         if self._log_database is not None:
             self._log_response(response)
         cost_extra = self._cost(response)
