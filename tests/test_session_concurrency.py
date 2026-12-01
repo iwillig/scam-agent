@@ -90,6 +90,31 @@ def test_migrates_v1_without_losing_records(tmp_path):
         )
 
 
+def test_open_v1_connection_cannot_update_after_upgrade(tmp_path):
+    directory = tmp_path / "private"
+    directory.mkdir(mode=0o700)
+    path = directory / "db"
+    with closing(sqlite3.connect(path)) as legacy:
+        with legacy:
+            legacy.executescript("""
+            CREATE TABLE sessions (id VARCHAR PRIMARY KEY, cwd TEXT NOT NULL,
+              model TEXT NOT NULL, status VARCHAR NOT NULL, created_at VARCHAR NOT NULL,
+              updated_at VARCHAR NOT NULL, record TEXT NOT NULL);
+            INSERT INTO sessions VALUES ('id', '/tmp', 'fake', 'Submitted', 'a', 'b', '{}');
+            PRAGMA user_version = 1;
+            """)
+        path.chmod(0o600)
+        storage = Storage(path)
+        owner = storage.claim_session("id", 0, "running", {})
+        with pytest.raises(sqlite3.IntegrityError, match="session revision required"):
+            with legacy:
+                legacy.execute(
+                    "UPDATE sessions SET status = 'Submitted' WHERE id = ?", ("id",)
+                )
+        assert storage.get_session("id")["owner"] == owner
+        assert storage.get_session("id")["status"] == "running"
+
+
 def test_failed_migration_rolls_back(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)

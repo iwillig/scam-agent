@@ -180,6 +180,93 @@ def test_new_instruction_load_failure_does_not_save_old_session(tmp_path, monkey
     asyncio.run(exercise())
 
 
+def test_stale_chat_does_not_start_a_competing_turn(tmp_path):
+    project(tmp_path)
+    agent = make_agent(tmp_path)
+    path = tmp_path / "private" / "db.sqlite"
+    storage = Storage(path)
+    session = storage.start_session(tmp_path, "fake")
+    revision = storage.save_session(session, "Submitted", {"messages": []})
+    other = Storage(path)
+    owner = other.claim_session(session, revision, "running", {"pending_task": "other"})
+
+    async def exercise():
+        app = AgentChat(
+            agent, storage=storage, resumed_session=session, session_revision=revision
+        )
+        async with app.run_test(size=(120, 30)) as pilot:
+            app.query_one("#prompt", PromptEditor).value = "competing task"
+            await pilot.press("enter")
+            await pilot.pause()
+            assert not app.busy
+            assert not agent.model.histories
+            output = "\n".join(line.text for line in app.query_one(RichLog).lines)
+            assert "turn not started" in output
+            assert storage.get_session(session)["owner"] == owner
+
+    asyncio.run(exercise())
+
+
+@pytest.mark.parametrize("failure", ["claim", "progress", "final"])
+def test_chat_storage_failure_does_not_report_a_saved_success(
+    tmp_path, monkeypatch, failure
+):
+    project(tmp_path)
+    agent = make_agent(tmp_path)
+    storage = Storage(tmp_path / "private" / "db.sqlite")
+    save = storage.save_session
+
+    def fail_claim(*args, **kwargs):
+        raise OSError("claim unavailable")
+
+    def save_with_failure(session_id, status, record, **kwargs):
+        if (failure == "progress" and status == "running") or (
+            failure == "final" and status == "Submitted"
+        ):
+            raise OSError(f"{failure} unavailable")
+        return save(session_id, status, record, **kwargs)
+
+    if failure == "claim":
+        monkeypatch.setattr(storage, "claim_session", fail_claim)
+    else:
+        monkeypatch.setattr(storage, "save_session", save_with_failure)
+
+    async def exercise():
+        app = AgentChat(agent, storage=storage)
+        async with app.run_test(size=(120, 30)) as pilot:
+            app.query_one("#prompt", PromptEditor).value = "first"
+            await pilot.press("enter")
+            for _ in range(200):
+                await pilot.pause(0.01)
+                if not app.busy:
+                    break
+            assert not app.busy
+            output = "\n".join(line.text for line in app.query_one(RichLog).lines)
+            saved = storage.get_session(app.session_id)
+            if failure == "claim":
+                assert "turn not started" in output
+                assert saved["status"] == "new"
+                assert not agent.model.histories
+            else:
+                assert app.failed
+                assert "Error:" in output
+                assert saved["status"] != "Submitted"
+                if failure == "final":
+                    assert "Session save failed" in output
+                    assert saved["status"] == "running"
+                    assert len(agent.model.histories) == 1
+                else:
+                    assert not agent.model.histories
+                app.query_one("#prompt", PromptEditor).value = "follow up"
+                await pilot.press("enter")
+                await pilot.pause()
+                assert "Start a new session" in "\n".join(
+                    line.text for line in app.query_one(RichLog).lines
+                )
+
+    asyncio.run(exercise())
+
+
 def test_new_refreshes_inputs_and_fails_without_model_call(tmp_path):
     prompt, _ = project(tmp_path)
     instructions = tmp_path / "AGENTS.md"
