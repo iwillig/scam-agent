@@ -14,6 +14,17 @@ tests. Use ``just lint``, ``just format-check``, ``just typecheck``, or
 GitHub Actions runs these checks on pushes and pull requests. ty checks the
 project using the locked Pipenv environment and its installed dependencies.
 
+Test coverage
+-------------
+
+Run ``just test-coverage`` to run the offline suite with pytest-cov and report
+statement and branch coverage for the ``scam`` package. CI runs the same
+coverage command. For a browsable report, run ``pipenv run coverage html``
+afterward and open ``htmlcov/index.html``. Coverage data and HTML output are
+ignored by Git. The report has no minimum threshold: use missing lines and
+branches to find meaningful behavior to test, not as proof of correctness.
+The live-provider test stays opt-in and is not covered by the offline run.
+
 Property-based tests
 --------------------
 

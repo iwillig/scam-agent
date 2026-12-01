@@ -1,6 +1,10 @@
 """Run trusted local task suites in disposable fixture copies."""
 
 import copy
+import hashlib
+import json
+import os
+import stat
 import subprocess
 import tempfile
 from pathlib import Path
@@ -42,9 +46,61 @@ def load_suite(path):
     return suite, path.parent
 
 
-def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
+def _case_identity(case, workspace):
+    """Hash the copied fixture without following symlinks."""
+    entries = []
+
+    def visit(directory):
+        for path in sorted(directory.iterdir(), key=lambda item: item.name):
+            info = path.lstat()
+            name = path.relative_to(workspace).as_posix()
+            if stat.S_ISLNK(info.st_mode):
+                entries.append([name, "symlink", os.readlink(path)])
+            elif stat.S_ISDIR(info.st_mode):
+                entries.append([name, "directory"])
+                visit(path)
+            elif stat.S_ISREG(info.st_mode):
+                entries.append(
+                    [
+                        name,
+                        "file",
+                        bool(info.st_mode & 0o111),
+                        hashlib.sha256(path.read_bytes()).hexdigest(),
+                    ]
+                )
+            else:
+                raise ValueError(f"Unsupported fixture entry: {name}")
+
+    visit(workspace)
+    data = {
+        "version": 1,
+        "task": case["task"],
+        "check": case["check"],
+        "entries": entries,
+    }
+    return hashlib.sha256(
+        json.dumps(data, sort_keys=True, ensure_ascii=True).encode()
+    ).hexdigest()
+
+
+def run_suite(
+    path,
+    config,
+    *,
+    check_timeout=30,
+    step_limit=20,
+    wall_time_limit=300,
+    agent_factory=build_agent,
+):
     import shutil
 
+    for name, value in (
+        ("check_timeout", check_timeout),
+        ("step_limit", step_limit),
+        ("wall_time_limit", wall_time_limit),
+    ):
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"{name} must be a positive integer")
     suite, base = load_suite(path)
     agent_options = config.get("agent", {})
     frozen_prompt = None
@@ -61,13 +117,21 @@ def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
         with tempfile.TemporaryDirectory(prefix="scam-eval-") as temp:
             workspace = Path(temp) / "workspace"
             shutil.copytree(base / case["fixture"], workspace, symlinks=True)
+            identity = _case_identity(case, workspace)
             options = copy.deepcopy(config)
             options["environment"] = {
                 "environment_class": "local",
                 "cwd": str(workspace),
                 "timeout": 30,
             }
-            options.setdefault("agent", {})["output_path"] = None
+            agent_config = options.setdefault("agent", {})
+            agent_config["output_path"] = None
+            for key, limit in (
+                ("step_limit", step_limit),
+                ("wall_time_limit_seconds", wall_time_limit),
+            ):
+                configured = agent_config.get(key, 0)
+                agent_config[key] = min(configured, limit) if configured > 0 else limit
             agent = agent_factory(options)
             if frozen_prompt is not None:
                 agent.frozen_system_prompt = frozen_prompt
@@ -83,12 +147,23 @@ def run_suite(path, config, *, check_timeout=30, agent_factory=build_agent):
             results.append(
                 {
                     "id": case["id"],
+                    "case_identity": identity,
+                    "limits": {
+                        "step_limit": agent_config["step_limit"],
+                        "wall_time_limit_seconds": agent_config[
+                            "wall_time_limit_seconds"
+                        ],
+                        "check_timeout": check_timeout,
+                    },
                     "status": status,
                     "passed": passed,
                     "check_returncode": check_code,
                     "check_output": detail,
                     "model_calls": getattr(agent, "n_calls", None),
-                    "estimated_cost": getattr(agent, "cost", None),
+                    "estimated_cost": agent.estimated_cost()
+                    if callable(getattr(agent, "estimated_cost", None))
+                    else None,
+                    "cost_policy": 1,
                     "messages": getattr(agent, "messages", []),
                     "prompt_provenance": getattr(agent, "prompt_provenance", None),
                 }
@@ -141,12 +216,30 @@ def compare_runs(before, after):
     return [
         {
             "id": name,
+            "case_identity_warning": (
+                "Case identity is missing from one or both runs."
+                if not left.get(name, {}).get("case_identity")
+                or not right.get(name, {}).get("case_identity")
+                else "Case identity differs between runs."
+                if left[name]["case_identity"] != right[name]["case_identity"]
+                else None
+            ),
             "before": left.get(name, {}).get("passed"),
             "after": right.get(name, {}).get("passed"),
             "model_calls_before": left.get(name, {}).get("model_calls"),
             "model_calls_after": right.get(name, {}).get("model_calls"),
-            "estimated_cost_before": left.get(name, {}).get("estimated_cost"),
-            "estimated_cost_after": right.get(name, {}).get("estimated_cost"),
+            "estimated_cost_before": left[name].get("estimated_cost")
+            if left.get(name, {}).get("cost_policy") == 1
+            else None,
+            "estimated_cost_after": right[name].get("estimated_cost")
+            if right.get(name, {}).get("cost_policy") == 1
+            else None,
+            "cost_warning": "Cost is unknown for one or both runs."
+            if left.get(name, {}).get("cost_policy") != 1
+            or right.get(name, {}).get("cost_policy") != 1
+            or left.get(name, {}).get("estimated_cost") is None
+            or right.get(name, {}).get("estimated_cost") is None
+            else None,
             "prompt_before": left.get(name, {}).get("prompt_provenance"),
             "prompt_after": right.get(name, {}).get("prompt_provenance"),
             "provenance_warnings": _provenance_warnings(

@@ -30,10 +30,9 @@ mini-swe-agent works.
 
 The distribution and console command are named `scam-agent`. The project is not currently published on PyPI. After publication, the intended installation command is `pipx install scam-agent`, followed by `scam-agent --help`. Use `pipx install --python python3.15 scam-agent` if pipx selects an older Python. Verify the publisher before installing a package by this name.
 
-Python 3.15 is required. System Prompt Builder 0.4.x is a required dependency
-and includes DeepEval and its dependencies. SPB 0.4.x provides experimental
-catalog listing, but SCAM does not yet resolve or apply SPB catalog prompts;
-continue to use the existing prompt configuration.
+Python 3.15 is required. System Prompt Builder 0.5.0rc1 is a required dependency
+and includes DeepEval and its dependencies. SCAM supports named SPB catalog
+prompts as well as the existing inline and file prompt configuration.
 
 From the repository root:
 
@@ -79,7 +78,7 @@ The default `shell` protocol expects one fenced `mswea_bash_command` per model r
 
 For a full-screen, multi-turn session, run `pipenv run scam-agent chat`. Enter a request and press Enter; use Shift+Enter or Ctrl+J for a new line (terminal support varies). Follow-up requests retain the conversation context. Use `/help` to list commands, `/session` to view session status, `/new` to begin a new conversation, or `/exit` and `/quit` to leave. Ctrl+Q or Ctrl+C also quits when no turn is running. During a turn, Ctrl+C requests a stop at the next safe boundary. Unknown slash commands are not sent to the model. Agent responses render Markdown, including code blocks and lists; user input and tool progress remain plain text. Completed tool calls appear in full-width blocks: blue for success, orange for failure, and gray when the result is unknown. Each block includes a text status label and a bounded output preview. `scam-agent chat --help` lists agent, model, and working-directory options.
 
-The chat footer shows the configured system prompt source: a file name, `custom inline`, or `default`. A resumed session shows `saved session (unknown)` because its original prompt source is not recorded; `/new` switches the label to the current configuration.
+The chat footer shows the configured system prompt source. A resumed session shows its recorded prompt reference when available, or `saved session (unknown)` for records without one; `/new` switches to the current configuration.
 
 Chat saves conversation state in a private SQLite database at `$XDG_DATA_HOME/scam/scam.sqlite3` (or `~/.local/share/scam/scam.sqlite3`). Use `/sessions` to list saved sessions and `scam-agent chat --resume ID` to resume a safely completed session with the same model and working directory. Incomplete or stopped sessions cannot be resumed. Chat disables separate trajectory output and optional LLM response logging. Database contents can include sensitive prompts and tool output; filesystem permissions are not encryption, and providers may retain their own records. Chat currently requires the interactive agent class and a local environment. Limits apply to the entire conversation, including time spent waiting for input; use `/new` after a limit or other failure. Stopping does not interrupt an in-progress model request or tool: it finishes before the agent stops, and already-running parallel tools may also finish. Remote work or side effects cannot be undone. After stopping, use `/new` before the next request. You cannot quit from the UI until the current operation finishes. Changes to SCAM's own Python code require restarting SCAM to load them.
 

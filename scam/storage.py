@@ -7,7 +7,16 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import Column, MetaData, String, Table, Text, create_engine, select
+from sqlalchemy import (
+    Column,
+    Integer,
+    MetaData,
+    String,
+    Table,
+    Text,
+    create_engine,
+    select,
+)
 from sqlalchemy.engine import URL
 
 metadata = MetaData()
@@ -21,6 +30,8 @@ sessions = Table(
     Column("created_at", String, nullable=False),
     Column("updated_at", String, nullable=False),
     Column("record", Text, nullable=False),
+    Column("revision", Integer, nullable=False, server_default="0"),
+    Column("owner", String, nullable=True),
 )
 evaluations = Table(
     "evaluations",
@@ -29,7 +40,11 @@ evaluations = Table(
     Column("created_at", String, nullable=False),
     Column("record", Text, nullable=False),
 )
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+
+class SessionConflictError(ValueError):
+    """A session changed or is owned by another turn."""
 
 
 def default_path():
@@ -66,11 +81,29 @@ class Storage:
             os.close(fd)
         self.engine = create_engine(URL.create("sqlite", database=str(self.path)))
         with self.engine.begin() as connection:
+            # SQLite otherwise may commit DDL outside the migration transaction.
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
             version = connection.exec_driver_sql("PRAGMA user_version").scalar_one()
-            if version not in (0, SCHEMA_VERSION):
+            if version not in (0, 1, SCHEMA_VERSION):
                 raise ValueError(f"Unsupported SCAM database schema version: {version}")
+            if version == 1:
+                connection.exec_driver_sql(
+                    "ALTER TABLE sessions ADD COLUMN revision INTEGER NOT NULL DEFAULT 0"
+                )
+                connection.exec_driver_sql(
+                    "ALTER TABLE sessions ADD COLUMN owner VARCHAR"
+                )
             metadata.create_all(connection)
-            if version == 0:
+            # Reject writes from older clients that were opened before upgrade.
+            connection.exec_driver_sql("""
+                CREATE TRIGGER IF NOT EXISTS sessions_require_revision
+                BEFORE UPDATE ON sessions
+                WHEN NEW.revision != OLD.revision + 1
+                BEGIN
+                    SELECT RAISE(ABORT, 'session revision required');
+                END
+            """)
+            if version != SCHEMA_VERSION:
                 connection.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
     def start_session(self, cwd, model):
@@ -90,16 +123,59 @@ class Storage:
             )
         return session_id
 
-    def save_session(self, session_id, status, record):
-        payload = json.dumps(record, default=repr)
+    def claim_session(self, session_id, revision, status, record):
+        """Atomically claim a new or completed session at the expected revision."""
+        owner = uuid.uuid4().hex
         with self.engine.begin() as conn:
             result = conn.execute(
                 sessions.update()
-                .where(sessions.c.id == session_id)
-                .values(status=status, updated_at=_now(), record=payload)
+                .where(
+                    sessions.c.id == session_id,
+                    sessions.c.revision == revision,
+                    sessions.c.status.in_(["new", "Submitted"]),
+                    sessions.c.owner.is_(None),
+                )
+                .values(
+                    status="running",
+                    owner=owner,
+                    revision=revision + 1,
+                    updated_at=_now(),
+                    record=json.dumps(record, default=repr),
+                )
             )
             if result.rowcount != 1:
-                raise KeyError(session_id)
+                raise SessionConflictError("Session changed or is already running")
+        return owner
+
+    def save_session(self, session_id, status, record, *, owner=None):
+        payload = json.dumps(record, default=repr)
+        with self.engine.begin() as conn:
+            condition = (
+                sessions.c.owner == owner if owner else sessions.c.owner.is_(None)
+            )
+            result = conn.execute(
+                sessions.update()
+                .where(sessions.c.id == session_id, condition)
+                .values(
+                    status=status,
+                    updated_at=_now(),
+                    record=payload,
+                    revision=sessions.c.revision + 1,
+                    owner=owner if status == "running" else None,
+                )
+                .returning(sessions.c.revision)
+            )
+            revision = result.scalar_one_or_none()
+            if revision is None:
+                if (
+                    conn.execute(
+                        select(sessions.c.id).where(sessions.c.id == session_id)
+                    ).first()
+                    is None
+                ):
+                    raise KeyError(session_id)
+                raise SessionConflictError("Session is owned by another turn")
+            return revision
 
     def get_session(self, session_id):
         with self.engine.connect() as conn:

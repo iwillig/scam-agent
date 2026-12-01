@@ -453,11 +453,30 @@ class DefaultAgent:
             )
         )
 
+    def estimated_cost(self):
+        """Return cost only when prices and usage are complete."""
+        config = getattr(self.model, "config", None)
+        if not (
+            getattr(config, "input_cost_per_mtok", 0)
+            and getattr(config, "output_cost_per_mtok", 0)
+        ):
+            return None
+        usages = [m.get("extra", {}).get("usage") for m in self.messages]
+        usages = [u for u in usages if isinstance(u, dict)]
+        if len(usages) != self.n_calls or not usages:
+            return None
+        if not all(
+            type(u.get(key)) is int and u[key] >= 0
+            for u in usages
+            for key in ("input", "output")
+        ):
+            return None
+        return self.cost
+
     def serialize(self, *extra_dicts) -> dict:
         """Serialize agent state as a JSON-compatible dictionary."""
         last_message = self.messages[-1] if self.messages else {}
         last_extra = last_message.get("extra", {})
-        model_config = getattr(self.model, "config", None)
         usages = [m.get("extra", {}).get("usage") for m in self.messages]
         usages = [u for u in usages if isinstance(u, dict)]
 
@@ -471,10 +490,6 @@ class DefaultAgent:
                 else None
             )
 
-        prices_known = bool(
-            getattr(model_config, "input_cost_per_mtok", 0)
-            and getattr(model_config, "output_cost_per_mtok", 0)
-        )
         agent_data = {
             "scam_record": {
                 "version": 1,
@@ -487,11 +502,7 @@ class DefaultAgent:
                     "input": total_usage("input"),
                     "output": total_usage("output"),
                 },
-                "estimated_cost": self.cost
-                if prices_known
-                and total_usage("input") is not None
-                and total_usage("output") is not None
-                else None,
+                "estimated_cost": self.estimated_cost(),
             },
             "info": {
                 "model_stats": {

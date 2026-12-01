@@ -116,6 +116,7 @@ class AgentChat(App):
         agent,
         storage=None,
         resumed_session=None,
+        session_revision=None,
         initial_task=None,
         initial_result=None,
         initial_error=None,
@@ -124,6 +125,8 @@ class AgentChat(App):
         self.agent = agent
         self.storage = storage
         self.session_id = resumed_session
+        self.session_revision = session_revision
+        self.session_owner = None
         self.saved_prompt_unknown = resumed_session is not None and initial_task is None
         self.busy = False
         self.has_turn = resumed_session is not None
@@ -227,8 +230,13 @@ class AgentChat(App):
                         getattr(environment, "cwd", "") or os.getcwd(),
                         getattr(model, "model_name", None) or "default",
                     )
-                self.storage.save_session(
+                if self.session_revision is None:
+                    self.session_revision = self.storage.get_session(self.session_id)[
+                        "revision"
+                    ]
+                self.session_owner = self.storage.claim_session(
                     self.session_id,
+                    self.session_revision,
                     "running",
                     {
                         "messages": getattr(self.agent, "messages", [])
@@ -265,6 +273,8 @@ class AgentChat(App):
             self.has_turn = False
             self.failed = False
             self.session_id = None
+            self.session_revision = None
+            self.session_owner = None
             self.saved_prompt_unknown = False
             self.query_one("#footer", Static).update(self._footer_text())
             log.write("[New session; context resets on the next request]")
@@ -302,7 +312,10 @@ class AgentChat(App):
         if self.storage is not None:
             storage = self.storage
             self.agent.message_sink = lambda messages: storage.save_session(
-                self.session_id, "running", {"messages": messages}
+                self.session_id,
+                "running",
+                {"messages": messages},
+                owner=self.session_owner,
             )
         try:
             if (
@@ -387,7 +400,7 @@ class AgentChat(App):
             try:
                 model = getattr(self.agent, "model", None)
                 export = getattr(model, "export_conversation", None)
-                self.storage.save_session(
+                self.session_revision = self.storage.save_session(
                     self.session_id,
                     status,
                     {
@@ -401,11 +414,14 @@ class AgentChat(App):
                             self.agent, "prompt_provenance", None
                         ),
                     },
+                    owner=self.session_owner,
                 )
+                self.session_owner = None
             except Exception as exc:
                 log.write(
                     f"Session save failed; the last turn may not be recoverable: {exc}"
                 )
+                event.error = exc
         if event.error is not None:
             self.failed = True
             log.write(f"Error: {event.error}")
