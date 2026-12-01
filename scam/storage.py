@@ -18,6 +18,7 @@ from sqlalchemy import (
     select,
 )
 from sqlalchemy.engine import URL
+from sqlalchemy.pool import NullPool
 
 metadata = MetaData()
 sessions = Table(
@@ -79,7 +80,10 @@ class Storage:
                 )
         finally:
             os.close(fd)
-        self.engine = create_engine(URL.create("sqlite", database=str(self.path)))
+        # Close each SQLite connection when its read or transaction ends.
+        self.engine = create_engine(
+            URL.create("sqlite", database=str(self.path)), poolclass=NullPool
+        )
         with self.engine.begin() as connection:
             # SQLite otherwise may commit DDL outside the migration transaction.
             connection.exec_driver_sql("BEGIN IMMEDIATE")

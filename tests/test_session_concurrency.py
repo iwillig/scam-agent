@@ -1,9 +1,27 @@
 import sqlite3
 import threading
+from contextlib import closing
 
 import pytest
+from sqlalchemy import event
 
 from scam.storage import SCHEMA_VERSION, SessionConflictError, Storage
+
+
+def test_storage_closes_connections_after_reads_and_writes(tmp_path):
+    storage = Storage(tmp_path / "private" / "db")
+    closed = []
+    event.listen(
+        storage.engine, "close", lambda connection, record: closed.append(True)
+    )
+
+    session = storage.start_session(tmp_path, "fake")
+    assert len(closed) == 1
+    storage.get_session(session)
+    assert len(closed) == 2
+    with pytest.raises(KeyError):
+        storage.save_session("missing", "Submitted", {})
+    assert len(closed) == 3
 
 
 def test_competing_claims_and_stale_writer(tmp_path):
@@ -40,7 +58,7 @@ def test_competing_claims_and_stale_writer(tmp_path):
     assert first.get_session(session)["owner"] == new_owner
     # A version 1 process may still have an open SQLite connection after upgrade.
     with pytest.raises(sqlite3.IntegrityError, match="session revision required"):
-        with sqlite3.connect(path) as legacy:
+        with closing(sqlite3.connect(path)) as legacy, legacy:
             legacy.execute(
                 "UPDATE sessions SET status='Submitted' WHERE id=?", (session,)
             )
@@ -50,7 +68,7 @@ def test_migrates_v1_without_losing_records(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)
     path = directory / "db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript("""
         CREATE TABLE sessions (id VARCHAR PRIMARY KEY, cwd TEXT NOT NULL,
           model TEXT NOT NULL, status VARCHAR NOT NULL, created_at VARCHAR NOT NULL,
@@ -76,14 +94,14 @@ def test_failed_migration_rolls_back(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)
     path = directory / "db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.executescript(
             "CREATE TABLE sessions (owner VARCHAR); PRAGMA user_version = 1;"
         )
     path.chmod(0o600)
     with pytest.raises(Exception):
         Storage(path)
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 1
         assert [
             row[1] for row in connection.execute("PRAGMA table_info(sessions)")
@@ -94,14 +112,14 @@ def test_unsupported_database_version_is_not_changed(tmp_path):
     directory = tmp_path / "private"
     directory.mkdir(mode=0o700)
     path = directory / "db"
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute("PRAGMA user_version = 999")
     path.chmod(0o600)
     with pytest.raises(
         ValueError, match="Unsupported SCAM database schema version: 999"
     ):
         Storage(path)
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         assert connection.execute("PRAGMA user_version").fetchone()[0] == 999
 
 

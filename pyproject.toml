@@ -21,6 +21,11 @@ scam-agent = "scam.agent.cli:agent_commands"
 [tool.setuptools.packages.find]
 include = ["scam*"]
 
+[tool.pytest.ini_options]
+# DeepEval is a transitive dependency, not a plugin used by this test suite.
+addopts = "-p no:deepeval"
+asyncio_default_fixture_loop_scope = "function"
+
 [tool.coverage.run]
 branch = true
 source = ["scam"]
