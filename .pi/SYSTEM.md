@@ -1,0 +1,1 @@
+../.spb/build/pi_agent/project-assistant.md
