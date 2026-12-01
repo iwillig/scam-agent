@@ -119,6 +119,15 @@ def test_suite_rejects_invalid_cases(suite_path, content, message):
         load_suite(suite_path)
 
 
+@pytest.mark.parametrize("name", ["step_limit", "wall_time_limit", "check_timeout"])
+@pytest.mark.parametrize("value", [0, -1, True, 1.5, "1"])
+def test_evaluation_limits_reject_non_positive_or_non_integer_values(
+    suite_path, name, value
+):
+    with pytest.raises(ValueError, match=f"{name} must be a positive integer"):
+        run_suite(suite_path, {}, **{name: value})
+
+
 def test_check_timeout_is_failed_and_recorded(suite_path, monkeypatch):
     def timeout(*args):
         raise subprocess.TimeoutExpired("check", 1)
@@ -132,6 +141,61 @@ def test_check_timeout_is_failed_and_recorded(suite_path, monkeypatch):
     assert case["passed"] is False
     assert case["check_returncode"] is None
     assert "timed out" in case["check_output"]
+
+
+def test_wall_time_limit_is_independent_for_each_case(suite_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from scam.agent.default_agent import DefaultAgent
+    from scam.agent.environments import LocalEnvironment
+
+    suite_path.write_text(
+        "version: 1\ncases:\n"
+        "  - {id: one, task: test, fixture: fixture, check: 'true'}\n"
+        "  - {id: two, task: test, fixture: fixture, check: 'true'}\n"
+    )
+    clock = [100.0]
+    monkeypatch.setattr(
+        "scam.agent.default_agent.time", SimpleNamespace(time=lambda: clock[0])
+    )
+
+    class Model:
+        config = SimpleNamespace(protocol="native")
+        native_tools = []
+
+        def reset(self):
+            pass
+
+        def get_template_vars(self):
+            return {}
+
+        def format_message(self, **kwargs):
+            return kwargs
+
+        def serialize(self):
+            return {}
+
+        def query(self, messages):
+            clock[0] += 2
+            return {"role": "assistant", "content": "", "extra": {"actions": []}}
+
+        def format_observation_messages(self, message, outputs, template_vars):
+            return []
+
+    def factory(config):
+        return DefaultAgent(
+            Model(),
+            LocalEnvironment(cwd=config["environment"]["cwd"]),
+            **config["agent"],
+        )
+
+    result = run_suite(suite_path, {}, wall_time_limit=1, agent_factory=factory)
+    for case in result["cases"]:
+        assert case["status"] == "TimeExceeded"
+        assert case["model_calls"] == 1
+        assert case["passed"] is False
+        assert case["check_returncode"] == 0
+        assert case["limits"]["wall_time_limit_seconds"] == 1
 
 
 def test_model_call_limit_stops_unfinished_case(suite_path):

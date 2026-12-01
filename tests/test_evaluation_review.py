@@ -48,6 +48,36 @@ def test_evaluation_identity_and_limits(tmp_path):
         run_suite(suite, config, step_limit=0, agent_factory=factory)
 
 
+def test_compare_old_and_missing_cases_keeps_unknown_costs():
+    old = {"cases": [{"id": "old", "passed": True, "estimated_cost": 0}]}
+    new = {
+        "cases": [
+            {
+                "id": "old",
+                "passed": False,
+                "case_identity": "hash",
+                "cost_policy": 1,
+                "estimated_cost": 0,
+            },
+            {
+                "id": "new",
+                "passed": True,
+                "case_identity": "hash",
+                "cost_policy": 1,
+                "estimated_cost": 0,
+            },
+        ]
+    }
+    added, changed = compare_runs(old, new)
+    assert added["id"] == "new" and added["before"] is None
+    assert "missing" in added["case_identity_warning"]
+    assert changed["id"] == "old"
+    assert "missing" in changed["case_identity_warning"]
+    assert changed["estimated_cost_before"] is None
+    assert changed["estimated_cost_after"] == 0
+    assert changed["cost_warning"] is not None
+
+
 def test_cost_requires_complete_usage_and_prices():
     model = SimpleNamespace(
         config=SimpleNamespace(input_cost_per_mtok=1, output_cost_per_mtok=1)

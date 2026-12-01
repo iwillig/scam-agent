@@ -13,6 +13,9 @@ private database before upgrading. Older SCAM versions reject version 2; use a
 backup to return to an older version. A running turn claims its session in the
 database. Competing or stale clients cannot overwrite it. After a crash, a
 running session remains unsafe to resume; it is not reclaimed automatically.
+If saving fails after a tool has run, its changes may already have happened.
+SCAM stops the turn and blocks continuation or resume of that session. Inspect
+any side effects before starting a new session; SCAM does not undo them.
 
 Records can include prompts, instructions, tool arguments, file contents,
 outputs and other sensitive information. Provider-side logging and retention
