@@ -57,7 +57,11 @@ def test_eval_cli_runs_saves_and_compares(suite_path, tmp_path, monkeypatch):
         agent_commands, base + ["eval", "compare", run["run_id"], run["run_id"]]
     )
     assert comparison.exit_code == 0, comparison.output
-    assert json.loads(comparison.output)[0]["before"] is True
+    compared = json.loads(comparison.output)[0]
+    assert compared["before"] is True
+    assert compared["limits_before"]["step_limit"] == 4
+    assert compared["limit_warnings"] == []
+    assert compared["symlink_warning"] is None
     missing = runner.invoke(
         agent_commands, base + ["eval", "compare", "missing", "missing"]
     )

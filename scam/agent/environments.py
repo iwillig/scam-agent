@@ -156,6 +156,13 @@ def _run(
         timed_out = True
         os.killpg(process.pid, signal.SIGKILL) if os.name == "posix" else process.kill()
         process.wait()
+    finally:
+        # The shell may exit while children in its process group are still running.
+        if os.name == "posix":
+            try:
+                os.killpg(process.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
     reader.join(timeout=1 if timed_out else timeout)
     incomplete = reader.is_alive()
     stdout = "".join(chunks) + ("\n[output truncated]" if truncated else "")

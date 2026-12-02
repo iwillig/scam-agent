@@ -34,6 +34,14 @@ typecheck:
 # Run lint, formatting, type checks, and offline tests.
 check: lint format-check typecheck test
 
+# Refresh the optional Symbolic Tools project index.
+symbolic-parse:
+    symbolic parse
+
+# Show the optional Symbolic Tools index summary.
+symbolic-overview:
+    symbolic overview
+
 # Run the offline test suite.
 test:
     pipenv run pytest -q

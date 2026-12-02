@@ -15,6 +15,11 @@ Safety and limitations
   control.
 * Tool output returned to the model is bounded, but MCP transport and server
   memory are not necessarily bounded by that limit.
+* On POSIX, local command cleanup kills remaining processes in the command's
+  process group after the command exits or times out. This is best effort, not
+  isolation: processes can leave the group or delegate work. Non-POSIX cleanup
+  does not provide the same process-group behavior. Container and remote work
+  may continue independently.
 * Stop, time, and cost limits are not hard preemption or billing guarantees.
   A submitted answer is not evidence that the work is correct.
 

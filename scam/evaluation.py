@@ -5,7 +5,6 @@ import hashlib
 import json
 import os
 import stat
-import subprocess
 import tempfile
 from pathlib import Path
 
@@ -46,7 +45,7 @@ def load_suite(path):
     return suite, path.parent
 
 
-def _case_identity(case, workspace):
+def _case_identity(case, workspace, *, include_symlinks=False):
     """Hash the copied fixture without following symlinks."""
     entries = []
 
@@ -78,9 +77,12 @@ def _case_identity(case, workspace):
         "check": case["check"],
         "entries": entries,
     }
-    return hashlib.sha256(
+    identity = hashlib.sha256(
         json.dumps(data, sort_keys=True, ensure_ascii=True).encode()
     ).hexdigest()
+    if include_symlinks:
+        return identity, any(entry[1] == "symlink" for entry in entries)
+    return identity
 
 
 def run_suite(
@@ -114,60 +116,72 @@ def run_suite(
         )
     results = []
     for case in suite["cases"]:
-        with tempfile.TemporaryDirectory(prefix="scam-eval-") as temp:
-            workspace = Path(temp) / "workspace"
-            shutil.copytree(base / case["fixture"], workspace, symlinks=True)
-            identity = _case_identity(case, workspace)
-            options = copy.deepcopy(config)
-            options["environment"] = {
-                "environment_class": "local",
-                "cwd": str(workspace),
-                "timeout": 30,
-            }
-            agent_config = options.setdefault("agent", {})
-            agent_config["output_path"] = None
-            for key, limit in (
-                ("step_limit", step_limit),
-                ("wall_time_limit_seconds", wall_time_limit),
-            ):
-                configured = agent_config.get(key, 0)
-                agent_config[key] = min(configured, limit) if configured > 0 else limit
-            agent = agent_factory(options)
-            if frozen_prompt is not None:
-                agent.frozen_system_prompt = frozen_prompt
-            try:
+        identity = None
+        has_symlinks = None
+        limits = None
+        agent = None
+        setup_complete = False
+        status, passed, detail, check_code = "Error", False, "", None
+        try:
+            with tempfile.TemporaryDirectory(prefix="scam-eval-") as temp:
+                workspace = Path(temp) / "workspace"
+                shutil.copytree(base / case["fixture"], workspace, symlinks=True)
+                identity, has_symlinks = _case_identity(
+                    case, workspace, include_symlinks=True
+                )
+                options = copy.deepcopy(config)
+                options["environment"] = {
+                    "environment_class": "local",
+                    "cwd": str(workspace),
+                    "timeout": 30,
+                }
+                agent_config = options.setdefault("agent", {})
+                agent_config["output_path"] = None
+                for key, limit in (
+                    ("step_limit", step_limit),
+                    ("wall_time_limit_seconds", wall_time_limit),
+                ):
+                    configured = agent_config.get(key, 0)
+                    agent_config[key] = (
+                        min(configured, limit) if configured > 0 else limit
+                    )
+                limits = {
+                    "step_limit": agent_config["step_limit"],
+                    "wall_time_limit_seconds": agent_config["wall_time_limit_seconds"],
+                    "check_timeout": check_timeout,
+                }
+                agent = agent_factory(options)
+                if frozen_prompt is not None:
+                    agent.frozen_system_prompt = frozen_prompt
+                setup_complete = True
                 outcome = agent.run(case["task"])
                 status = outcome.get("exit_status", "Unknown")
                 result = _run(case["check"], str(workspace), None, check_timeout)
                 passed = status == "Submitted" and result.returncode == 0
                 detail = result.stdout
                 check_code = result.returncode
-            except (Exception, subprocess.TimeoutExpired) as exc:
-                status, passed, detail, check_code = "Error", False, str(exc), None
-            results.append(
-                {
-                    "id": case["id"],
-                    "case_identity": identity,
-                    "limits": {
-                        "step_limit": agent_config["step_limit"],
-                        "wall_time_limit_seconds": agent_config[
-                            "wall_time_limit_seconds"
-                        ],
-                        "check_timeout": check_timeout,
-                    },
-                    "status": status,
-                    "passed": passed,
-                    "check_returncode": check_code,
-                    "check_output": detail,
-                    "model_calls": getattr(agent, "n_calls", None),
-                    "estimated_cost": agent.estimated_cost()
-                    if callable(getattr(agent, "estimated_cost", None))
-                    else None,
-                    "cost_policy": 1,
-                    "messages": getattr(agent, "messages", []),
-                    "prompt_provenance": getattr(agent, "prompt_provenance", None),
-                }
-            )
+        except Exception as exc:
+            if not setup_complete:
+                agent = None
+            status, passed, detail, check_code = "Error", False, str(exc)[:50000], None
+        estimate = getattr(agent, "estimated_cost", None)
+        results.append(
+            {
+                "id": case["id"],
+                "case_identity": identity,
+                "fixture_has_symlinks": has_symlinks,
+                "limits": limits,
+                "status": status,
+                "passed": passed,
+                "check_returncode": check_code,
+                "check_output": detail,
+                "model_calls": getattr(agent, "n_calls", None),
+                "estimated_cost": estimate() if callable(estimate) else None,
+                "cost_policy": 1,
+                "messages": getattr(agent, "messages", []),
+                "prompt_provenance": getattr(agent, "prompt_provenance", None),
+            }
+        )
     return {"version": 1, "suite": str(Path(path).resolve()), "cases": results}
 
 
@@ -210,6 +224,28 @@ def _provenance_warnings(left, right):
     return warnings
 
 
+def _limit_warnings(left, right):
+    warnings = []
+    for key in ("step_limit", "wall_time_limit_seconds", "check_timeout"):
+        a = (left or {}).get(key)
+        b = (right or {}).get(key)
+        if a is None or b is None:
+            warnings.append(f"{key} is unknown in one or both runs.")
+        elif a != b:
+            warnings.append(f"{key} differs between runs.")
+    return warnings
+
+
+def _symlink_warning(left, right):
+    if left is True or right is True:
+        return (
+            "Fixture contains symlinks; target contents are not included in identity."
+        )
+    if left is not False or right is not False:
+        return "Fixture symlink status is unknown in one or both runs."
+    return None
+
+
 def compare_runs(before, after):
     left = {c["id"]: c for c in before["cases"]}
     right = {c["id"]: c for c in after["cases"]}
@@ -223,6 +259,15 @@ def compare_runs(before, after):
                 else "Case identity differs between runs."
                 if left[name]["case_identity"] != right[name]["case_identity"]
                 else None
+            ),
+            "limits_before": left.get(name, {}).get("limits"),
+            "limits_after": right.get(name, {}).get("limits"),
+            "limit_warnings": _limit_warnings(
+                left.get(name, {}).get("limits"), right.get(name, {}).get("limits")
+            ),
+            "symlink_warning": _symlink_warning(
+                left.get(name, {}).get("fixture_has_symlinks"),
+                right.get(name, {}).get("fixture_has_symlinks"),
             ),
             "before": left.get(name, {}).get("passed"),
             "after": right.get(name, {}).get("passed"),

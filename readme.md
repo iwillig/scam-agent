@@ -154,7 +154,7 @@ All enabled shared servers are available to agents using `model.protocol: native
 
 This is a subset of Pi's MCP configuration: tools are exposed directly as `mcp__<server>__<tool>`. OAuth, codemode, deferred exposure, shell-command substitutions, and runtime `/mcp` management are not implemented. Unsupported fields are rejected. Connections are opened for each agent run or chat turn, and a server connection failure stops that run. MCP servers run on the host, even when the agent uses Docker, and are not sandboxed. Only configure trusted servers; do not put credentials directly in YAML.
 
-The project `scam.yml` configures `symbolic serve`; ensure the Symbolic Tools executable from `../symbolic-tools` is installed on `PATH`. `.symbolic/config.json` selects the files to index. The first parse creates a local ignored database in `.symbolic/`; SCAM's agent can call `mcp__symbolic__parse` and then query the resulting facts. A server can execute code and read or modify files available to your user.
+The project `scam.yml` configures `symbolic serve`; install Symbolic Tools separately and put `symbolic` on `PATH`. Run `just symbolic-parse` to build the local index and `just symbolic-overview` to inspect it. The [Symbolic Tools setup guide](docs/mcp.rst#symbolic-tools) includes CLI and MCP examples, scan scope, and Python analysis limits. A server can execute code and read or modify files available to your user.
 
 ### Hugging Face Inference Providers
 
