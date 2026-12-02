@@ -13,7 +13,7 @@ license-files = ["LICENSE", "LICENSES/*.txt"]
 dependencies = ["click", "llm", "jinja2", "pyyaml", "mcp>=2.3,<3", "rich", "textual>=8.2,<9", "pydantic>=2,<3", "sqlalchemy>=2,<3", "system-prompt-builder==0.5.0rc1"]
 
 [project.optional-dependencies]
-dev = ["pytest", "sphinx>=8,<10", "ruff==0.17.6", "hypothesis==6.170.26", "ty==0.0.114"]
+dev = ["pytest", "pytest-cov>=6,<8", "sphinx>=8,<10", "ruff==0.17.6", "hypothesis==6.170.26", "ty==0.0.114"]
 
 [project.scripts]
 scam-agent = "scam.agent.cli:agent_commands"
@@ -21,9 +21,23 @@ scam-agent = "scam.agent.cli:agent_commands"
 [tool.setuptools.packages.find]
 include = ["scam*"]
 
+[tool.pytest.ini_options]
+# DeepEval is a transitive dependency, not a plugin used by this test suite.
+addopts = "-p no:deepeval"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.coverage.run]
+branch = true
+source = ["scam"]
+
+[tool.coverage.report]
+show_missing = true
+
 [tool.ruff]
 target-version = "py315"
 line-length = 88
+# This tracked symlink points to an ignored, generated prompt in a fresh checkout.
+extend-exclude = [".pi/SYSTEM.md"]
 
 [tool.ruff.lint]
 select = ["E4", "E7", "E9", "F", "I"]

@@ -22,7 +22,17 @@ locally, then executes the check there. A case passes only if the agent returns
 ``Submitted`` and the check exits zero. The check has a 30-second default
 timeout. Results, model-call counts, estimated costs, and messages are saved
 in the local database. Compare output includes case pass states and available
-metrics. The evaluation command exits nonzero if any case fails.
+metrics. The evaluation command exits nonzero if any case fails. Each case has
+at most 20 model calls and a 300-second cooperative wall-time limit by default.
+Use ``--step-limit``, ``--wall-time-limit`` and ``--check-timeout`` to set
+positive limits; stricter configured agent limits still apply. These limits do
+not interrupt an active model request or tool, and they are not a spending cap.
+
+New results hash the task, check and copied fixture, including file contents,
+executable bits and symlink targets. The hash does not follow symlinks. A
+comparison warns if identities differ or are missing; older records have no
+identity. Cost is null when complete usage and prices are unavailable. Older
+cost values may not distinguish an unknown cost from zero.
 
 .. warning::
 

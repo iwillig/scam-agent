@@ -27,5 +27,5 @@ jobs:
         run: just format-check
       - name: Type check
         run: just typecheck
-      - name: Test
-        run: just test
+      - name: Test with coverage
+        run: just test-coverage

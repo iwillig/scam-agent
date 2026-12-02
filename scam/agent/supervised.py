@@ -106,13 +106,14 @@ class SupervisedAgent:
             }:
                 executable = environment.get("executable") or "docker"
                 try:
-                    subprocess.Popen(
+                    cleanup = subprocess.Popen(
                         [executable, "rm", "-f", self._container_name],
                         stdin=subprocess.DEVNULL,
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         start_new_session=True,
                     )
+                    threading.Thread(target=cleanup.wait, daemon=True).start()
                 except OSError:
                     pass
 

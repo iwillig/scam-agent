@@ -129,20 +129,23 @@ def _run(
         start_new_session=os.name == "posix",
     )
     assert process.stdout is not None  # stdout was configured as a pipe.
-    stdout = process.stdout
+    pipe = process.stdout
     chunks = []
     size = 0
     truncated = False
 
     def drain():
         nonlocal size, truncated
-        while chunk := stdout.read(8192):
-            remaining = 50000 - size
-            if remaining > 0:
-                chunks.append(chunk[:remaining])
-                size += min(len(chunk), remaining)
-            if len(chunk) > remaining:
-                truncated = True
+        try:
+            while chunk := pipe.read(8192):
+                remaining = 50000 - size
+                if remaining > 0:
+                    chunks.append(chunk[:remaining])
+                    size += min(len(chunk), remaining)
+                if len(chunk) > remaining:
+                    truncated = True
+        finally:
+            pipe.close()
 
     reader = threading.Thread(target=drain, daemon=True)
     reader.start()

@@ -1,5 +1,6 @@
 import os
 import sqlite3
+from contextlib import closing
 from types import SimpleNamespace
 
 import pytest
@@ -48,9 +49,8 @@ def test_logging_is_opt_in_and_private(tmp_path, monkeypatch):
     model.configure_log_database(path)
     model.reset()
     model.query(messages)
-    assert (
-        sqlite3.connect(path).execute("SELECT count(*) FROM calls").fetchone()[0] == 1
-    )
+    with closing(sqlite3.connect(path)) as db:
+        assert db.execute("SELECT count(*) FROM calls").fetchone()[0] == 1
     if os.name == "posix":
         assert path.stat().st_mode & 0o077 == 0
         assert path.parent.stat().st_mode & 0o077 == 0
@@ -122,7 +122,7 @@ class Model:
     }
     result = SupervisedAgent(config).run("test task")
     assert result["submission"] == "worker result"
-    with sqlite3.connect(path) as db:
+    with closing(sqlite3.connect(path)) as db:
         assert db.execute("SELECT count(*) FROM turns").fetchone()[0] == 1
 
 

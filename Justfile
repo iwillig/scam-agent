@@ -38,6 +38,10 @@ check: lint format-check typecheck test
 test:
     pipenv run pytest -q
 
+# Run offline tests with statement and branch coverage.
+test-coverage:
+    pipenv run pytest -q --cov --cov-report=term-missing
+
 # Run the property-based tests only.
 test-property:
     pipenv run pytest -q tests/test_properties.py tests/test_chat_properties.py

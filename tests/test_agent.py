@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 import threading
 
 import pytest
@@ -102,6 +104,32 @@ def test_extract_prompt_detects_state_mismatch():
     ]
     with pytest.raises(RuntimeError):
         extract_prompt(messages, 0)
+
+
+@pytest.mark.parametrize("timeout", [False, True])
+def test_command_output_pipe_is_closed(monkeypatch, timeout):
+    from scam.agent.environments import _run
+
+    processes = []
+    popen = subprocess.Popen
+
+    def track_process(*args, **kwargs):
+        process = popen(*args, **kwargs)
+        processes.append(process)
+        return process
+
+    monkeypatch.setattr("scam.agent.environments.subprocess.Popen", track_process)
+    command = [
+        sys.executable,
+        "-c",
+        "import time; time.sleep(5)" if timeout else "pass",
+    ]
+    if timeout:
+        with pytest.raises(subprocess.TimeoutExpired):
+            _run(command, None, None, 1)
+    else:
+        _run(command, None, None, 1)
+    assert processes[0].stdout.closed
 
 
 def test_local_environment_executes_commands():

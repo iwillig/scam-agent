@@ -98,8 +98,15 @@ def eval_commands():
 @eval_commands.command(name="run")
 @click.argument("suite", type=click.Path(exists=True, path_type=Path))
 @click.option("--agent", "agent_name", default=None)
+@click.option("--step-limit", type=click.IntRange(min=1), default=20, show_default=True)
+@click.option(
+    "--wall-time-limit", type=click.IntRange(min=1), default=300, show_default=True
+)
+@click.option(
+    "--check-timeout", type=click.IntRange(min=1), default=30, show_default=True
+)
 @click.pass_context
-def eval_run(ctx, suite, agent_name):
+def eval_run(ctx, suite, agent_name, step_limit, wall_time_limit, check_timeout):
     import json
 
     from scam.evaluation import run_suite
@@ -107,7 +114,13 @@ def eval_run(ctx, suite, agent_name):
 
     try:
         _, config = select_agent(ctx.obj["scam"], agent_name)
-        result = run_suite(suite, config)
+        result = run_suite(
+            suite,
+            config,
+            step_limit=step_limit,
+            wall_time_limit=wall_time_limit,
+            check_timeout=check_timeout,
+        )
         run_id = Storage().save_evaluation(result)
     except (ValueError, OSError) as exc:
         raise click.ClickException(str(exc)) from exc
@@ -132,8 +145,10 @@ def eval_compare(before, after):
         comparison = compare_runs(
             storage.get_evaluation(before), storage.get_evaluation(after)
         )
-    except (ValueError, OSError, NoResultFound) as exc:
-        raise click.ClickException(str(exc) or "Evaluation run not found") from exc
+    except NoResultFound as exc:
+        raise click.ClickException("Evaluation run not found") from exc
+    except (ValueError, OSError) as exc:
+        raise click.ClickException(str(exc)) from exc
     click.echo(json.dumps(comparison, indent=2))
 
 
@@ -209,7 +224,12 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
             agent.model.restore_conversation(record["conversation"], count)
         except (KeyError, ValueError, TypeError, AttributeError) as exc:
             raise click.ClickException(f"Cannot resume session: {exc}") from exc
-    AgentChat(agent, storage=storage, resumed_session=resume_id).run()
+    AgentChat(
+        agent,
+        storage=storage,
+        resumed_session=resume_id,
+        session_revision=saved["revision"] if resume_id else None,
+    ).run()
 
 
 def _run_then_chat(agent, task):
@@ -236,8 +256,8 @@ def _run_then_chat(agent, task):
             agent.env.config.cwd or os.getcwd(),
             getattr(agent.model.config, "model_name", None) or "default",
         )
-        storage.save_session(
-            session_id, "running", {"messages": [], "pending_task": task}
+        owner = storage.claim_session(
+            session_id, 0, "running", {"messages": [], "pending_task": task}
         )
     except (OSError, ValueError) as exc:
         raise click.ClickException(f"Cannot start interactive session: {exc}") from exc
@@ -245,7 +265,7 @@ def _run_then_chat(agent, task):
     result = None
     error = None
     agent.message_sink = lambda messages: storage.save_session(
-        session_id, "running", {"messages": messages}
+        session_id, "running", {"messages": messages}, owner=owner
     )
     try:
         result = agent.run(task)
@@ -254,9 +274,10 @@ def _run_then_chat(agent, task):
     finally:
         agent.message_sink = None
     status = result.get("exit_status", "Unknown") if result is not None else "Error"
+    revision = None
     try:
         export = getattr(agent.model, "export_conversation", None)
-        storage.save_session(
+        revision = storage.save_session(
             session_id,
             status,
             {
@@ -266,9 +287,11 @@ def _run_then_chat(agent, task):
                 "conversation": export() if export and status == "Submitted" else None,
                 "prompt_provenance": agent.prompt_provenance,
             },
+            owner=owner,
         )
     except Exception as exc:
         # The task has already run. Do not replay it or hide the storage failure.
+        error = exc
         click.echo(
             f"Session save failed; the task may not be recoverable: {exc}", err=True
         )
@@ -279,6 +302,7 @@ def _run_then_chat(agent, task):
         agent,
         storage=storage,
         resumed_session=session_id,
+        session_revision=revision if error is None else None,
         initial_task=task,
         initial_result=result,
         initial_error=error,
