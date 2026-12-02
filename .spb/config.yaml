@@ -5,6 +5,10 @@ prompts:
     kind: source
     prompt: .spb/prompts/project-assistant.md
     harness: scam_agent
+  github-review:
+    kind: source
+    prompt: .spb/prompts/github-review.md
+    harness: scam_agent
 renders:
 - prompt: .spb/prompts/project-assistant.md
   harness: pi_agent

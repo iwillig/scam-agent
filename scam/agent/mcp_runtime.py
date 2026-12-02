@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 import threading
 from concurrent.futures import Future
 from contextlib import AsyncExitStack
@@ -14,6 +15,7 @@ class MCPRuntime:
         self.servers = dict(servers)
         self.tools = []
         self.adapters = {}
+        self.warnings = []
         self._ready: Future[None] = Future()
         self._thread: threading.Thread | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
@@ -23,6 +25,7 @@ class MCPRuntime:
         self._ready = Future()
         self.tools = []
         self.adapters = {}
+        self.warnings = []
         self._loop = None
         self._stop = None
         self._thread = threading.Thread(target=self._run, name="scam-mcp", daemon=True)
@@ -52,9 +55,18 @@ class MCPRuntime:
         self._stop = asyncio.Event()
         async with AsyncExitStack() as stack:
             for name, config in self.servers.items():
-                connection = await stack.enter_async_context(MCPConnection(config))
-                adapter = MCPToolAdapter(name, connection)
+                connection_config = {
+                    k: v for k, v in config.items() if k != "allowed_tools"
+                }
+                connection = await stack.enter_async_context(
+                    MCPConnection(connection_config)
+                )
+                adapter = MCPToolAdapter(name, connection, config.get("allowed_tools"))
                 tools = await adapter.discover()
+                if adapter.missing_tools:
+                    warning = f"MCP server {name}: unavailable selected tools: {', '.join(adapter.missing_tools)}"
+                    self.warnings.append(warning)
+                    logging.getLogger(__name__).warning(warning)
                 self.tools.extend(tools)
                 self.adapters[name] = adapter
             self._ready.set_result(None)

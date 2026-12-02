@@ -25,3 +25,28 @@ agents:
       read: {}
       edit: {}
       bash: {}
+  pr-review:
+    system_prompt: github-review
+    project_instructions: false
+    agent:
+      step_limit: 30
+      wall_time_limit_seconds: 300
+    environment:
+      environment_class: local
+      timeout: 30
+    model:
+      model_name: hf-glm-5.3-flash
+      api_key_env: HF_TOKEN
+      protocol: native
+    prompts:
+      instance: "{{task}}"
+    tools: {}
+    mcp_servers:
+      symbolic:
+        enabled: false
+      github:
+        command: github-mcp-server
+        args: [stdio, --read-only, "--tools=pull_request_read,get_file_contents"]
+        env_from:
+          GITHUB_PERSONAL_ACCESS_TOKEN: GITHUB_PR_REVIEW_TOKEN
+        allowed_tools: [pull_request_read, get_file_contents]
