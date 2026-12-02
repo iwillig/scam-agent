@@ -33,6 +33,22 @@ relative ``cwd`` is resolved against the agent workspace. Values in ``env`` and
 resolve when the server connects. ``env_from`` and ``headers_env`` map target
 names to source environment-variable names. Do not put credentials in YAML.
 
+Use ``allowed_tools`` on a server to select exact unprefixed tool names::
+
+   mcpServers:
+     example:
+       command: example-server
+       allowed_tools: [read_item, list_resources]
+
+Omitting the field preserves access to all discovered tools and the four SCAM
+resource and prompt helpers. An empty list exposes none. The helper names are
+``list_resources``, ``read_resource``, ``list_prompts``, and ``get_prompt``;
+select them explicitly when using an allowlist. Selection filters both tool
+advertising and calls. If a selected name is missing, SCAM warns and continues
+with the available tools, without enabling extra ones. Agent-specific
+``mcp_servers`` entries can override ``allowed_tools`` on a shared server.
+Tools are discovered once per connection; reconnect to pick up server changes.
+
 Only direct exposure is implemented. Pi's OAuth, codemode, deferred exposure,
 command substitutions and interactive MCP management are not implemented;
 unsupported fields are rejected. Servers are connected for each run or chat

@@ -163,12 +163,14 @@ class MCPConnection:
 class MCPToolAdapter:
     """Expose one server's capabilities as LLM tool definitions and calls."""
 
-    def __init__(self, server_name, connection):
+    def __init__(self, server_name, connection, allowed_tools=None):
         if not re.fullmatch(r"[A-Za-z0-9_-]+", server_name) or "__" in server_name:
             raise ValueError("Invalid MCP server name")
         self.prefix = f"mcp__{server_name}__"
         self.connection = connection
         self._remote_tools = set()
+        self.allowed_tools = None if allowed_tools is None else frozenset(allowed_tools)
+        self.missing_tools = []
 
     async def discover(self):
         remote = await self.connection.list_tools()
@@ -229,12 +231,22 @@ class MCPToolAdapter:
                     },
                 )
             )
+        if self.allowed_tools is not None:
+            available = {tool.name[len(self.prefix) :] for tool in tools}
+            self.missing_tools = sorted(self.allowed_tools - available)
+            tools = [
+                tool
+                for tool in tools
+                if tool.name[len(self.prefix) :] in self.allowed_tools
+            ]
         return tools
 
     async def call(self, name, arguments):
         if not name.startswith(self.prefix):
             raise ValueError("Tool does not belong to this MCP server")
         local = name[len(self.prefix) :]
+        if self.allowed_tools is not None and local not in self.allowed_tools:
+            raise ValueError(f"MCP tool is not allowed: {name}")
         if local in self._remote_tools:
             result = await self.connection.call_tool(local, arguments)
         elif local == "list_resources":

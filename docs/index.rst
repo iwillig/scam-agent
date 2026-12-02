@@ -18,6 +18,7 @@ runs, with a focus on recording and evaluating agent work.
    configuration
    interactive
    mcp
+   github-review
    evaluation
    records
    safety

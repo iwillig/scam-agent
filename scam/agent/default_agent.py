@@ -76,6 +76,7 @@ class DefaultAgent:
         self.frozen_system_prompt = None
         self.resolved_system_prompt = None
         self.active_mcp_tools = []
+        self.mcp_warnings = []
         self.prompt_provenance: dict[str, Any] | None = None
         self.message_sink = None
         self.logger = logging.getLogger("scam.agent")
@@ -146,6 +147,9 @@ class DefaultAgent:
                     == "native"
                 ):
                     self.active_mcp_tools = list(runtime.tools) if runtime else []
+                    self.mcp_warnings = (
+                        list(getattr(runtime, "warnings", [])) if runtime else []
+                    )
                     self.model.native_tools = (
                         self.builtin_tools.tools
                         + [
@@ -156,6 +160,8 @@ class DefaultAgent:
                         + (runtime.tools if runtime else [])
                     )
                 result = self._run(task, **kwargs)
+                if self.mcp_warnings:
+                    result["mcp_warnings"] = list(self.mcp_warnings)
                 for provider in self.tool_providers:
                     if finish_run := getattr(provider, "finish_run", None):
                         result["git_review"] = {
@@ -186,6 +192,7 @@ class DefaultAgent:
         self.n_calls = 0
         self.n_consecutive_format_errors = 0
         self.prompt_provenance = None
+        self.mcp_warnings = []
         self.resolved_system_prompt = None
         self._start_time = time.time()
 
@@ -243,6 +250,8 @@ class DefaultAgent:
             f"\n\nProject instructions ({path}):\n{text}"
             for path, text in self.project_instructions
         )
+        if self.mcp_warnings:
+            system_text += "\n\nUnavailable MCP tools:\n" + "\n".join(self.mcp_warnings)
         self.add_messages(
             self.model.format_message(role="system", content=system_text),
             self.model.format_message(

@@ -259,9 +259,25 @@ def validate_project_agent(config: dict, *, name: str) -> None:
                 f"agents.{name}.mcp_servers.{server_name}.{required} is required"
             )
         allowed = (
-            {"transport", "command", "args", "env", "env_from", "cwd", "timeout"}
+            {
+                "transport",
+                "command",
+                "args",
+                "env",
+                "env_from",
+                "cwd",
+                "timeout",
+                "allowed_tools",
+            }
             if required == "command"
-            else {"transport", "url", "headers", "headers_env", "timeout"}
+            else {
+                "transport",
+                "url",
+                "headers",
+                "headers_env",
+                "timeout",
+                "allowed_tools",
+            }
         )
         if set(server) - allowed:
             raise ValueError(f"agents.{name}.mcp_servers.{server_name}: unknown fields")

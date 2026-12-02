@@ -86,7 +86,8 @@ def load_config_file(path=None, *, cwd=None, defer_prompt_files=False):
             if (
                 isinstance(override, dict)
                 and server in merged
-                and set(override) <= {"enabled", "exposure", "description"}
+                and set(override)
+                <= {"enabled", "exposure", "description", "allowed_tools"}
             ):
                 merged[server] = dict(merged[server]) | override
             else:

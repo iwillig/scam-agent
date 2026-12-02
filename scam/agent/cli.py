@@ -443,6 +443,8 @@ def run_agent(
             click.echo(view.latest_thinking)
     else:
         result = agent.run(task)
+    for warning in result.get("mcp_warnings", []):
+        click.echo(f"Warning: {warning}", err=True)
     click.echo(f"exit status: {result.get('exit_status', '')}")
     if result.get("submission"):
         Console().print(

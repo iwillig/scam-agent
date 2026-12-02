@@ -93,6 +93,17 @@ These steps use the checkout and Pipenv installation above. Run the commands fro
 
 The `--config` option must appear before `run` or `chat`. SCAM otherwise searches for `scam.yml` in the current directory and its ancestors. CLI options override the selected agent configuration. Use `pipenv run scam-agent run --help` or `pipenv run scam-agent chat --help` for more options. Prompt files set with `prompts.system_file` resolve relative to the configuration file.
 
+## Review a GitHub pull request
+
+The checkout includes an experimental `pr-review` agent. After configuring `gh` and the model described below, run:
+
+```sh
+pipenv run scam-agent run --agent pr-review --model hf-glm-5.3-flash --no-live \
+  --task 'Review https://github.com/OWNER/REPO/pull/123'
+```
+
+The agent produces a local Markdown review using the local GitHub MCP server in read-only mode. It has no shell or edit tool, but the server runs with your user privileges and can expose accessible data to the model provider. Use a trusted environment and a restricted read-only token. Review output and source locations yourself. See the [GitHub review guide](docs/github-review.rst) for server setup, credentials, model selection, and limitations.
+
 ## Examples from this repository
 
 The checked-in [scam.yml](scam.yml) defines the `hf-glm` agent. It uses the `hf-glm-5.3-flash` LLM alias, the `HF_TOKEN` environment variable, native tool calling, the `read`, `edit`, and `bash` tools, and the `project-assistant` prompt. It also enables the `symbolic` MCP server. This is a real development configuration, not a safe default: it permits local commands and sets a 10,000-step limit.

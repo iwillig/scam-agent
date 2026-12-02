@@ -183,6 +183,8 @@ class AgentChat(App):
                     log.write(Markdown(self.initial_result["submission"]))
                 if status != "Submitted":
                     log.write(f"Turn ended: {status}. Use /new to start again.")
+                for warning in self.initial_result.get("mcp_warnings", []):
+                    log.write(f"Warning: {warning}")
                 if self.initial_result.get("cleanup_warning"):
                     log.write(f"Warning: {self.initial_result['cleanup_warning']}")
         elif self.session_id:
@@ -431,6 +433,8 @@ class AgentChat(App):
             if result.get("submission"):
                 log.write("\nSCAM:")
                 log.write(Markdown(result["submission"]))
+            for warning in result.get("mcp_warnings", []):
+                log.write(f"Warning: {warning}")
             if result.get("cleanup_warning"):
                 log.write(f"Warning: {result['cleanup_warning']}")
             self.has_turn = status == "Submitted"

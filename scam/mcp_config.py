@@ -35,7 +35,15 @@ def normalize_servers(servers):
             kind = "http"
         if kind not in {"stdio", "http"}:
             raise ValueError(f"MCP server {name!r}: expected stdio or http transport")
-        common = {"type", "transport", "enabled", "exposure", "description", "timeout"}
+        common = {
+            "type",
+            "transport",
+            "enabled",
+            "exposure",
+            "description",
+            "timeout",
+            "allowed_tools",
+        }
         allowed = common | (
             {"command", "args", "env", "env_from", "cwd"}
             if kind == "stdio"
@@ -49,6 +57,17 @@ def normalize_servers(servers):
         key = "command" if kind == "stdio" else "url"
         if not isinstance(raw.get(key), str) or not raw[key].strip():
             raise ValueError(f"MCP server {name!r}: {key} is required")
+        if "allowed_tools" in raw:
+            tools = raw["allowed_tools"]
+            if (
+                not isinstance(tools, list)
+                or not all(
+                    isinstance(tool, str) and re.fullmatch(r"[A-Za-z0-9_-]+", tool)
+                    for tool in tools
+                )
+                or len(tools) != len(set(tools))
+            ):
+                raise ValueError(f"MCP server {name!r}: invalid allowed_tools")
         if "description" in raw and not isinstance(raw["description"], str):
             raise ValueError(f"MCP server {name!r}: description must be a string")
         timeout = raw.get("timeout", 60)
