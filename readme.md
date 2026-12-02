@@ -1,30 +1,12 @@
 # SCAM (Small Coding Agent with Metrics)
 
-**Note** This agent tool chain is under development. You should not
-  use this, please instead use [PI Agent](https://pi.dev/) if you need
-  something production worth.
+**Experimental:** SCAM is under development and is not ready for production use. If you need a production-ready tool, consider [Pi](https://pi.dev/).
 
-This project defines a new coding agent designed to make benchmarking
-and evaluation easier.
+SCAM is a configurable coding agent built to make agent experiments and evaluations easier. It supports single-task runs, multi-turn terminal chat, and local evaluation suites. YAML configuration selects the model, tools, environment, and limits for each agent.
 
-The goal is to build a agent tool, similar to PI Agent, but without
-the plugin or ecosystem. Instead the focus in on building a Agent that
-can be crafted to the user's needs and then evaluated for its
-effectiveness.
+SCAM builds on ideas from mini-swe-agent. It uses [LLM](https://llm.datasette.io/) to connect to model providers instead of LiteLLM. See the [user guide](docs/index.rst) for details.
 
-SCAM can be configured via a YAML file. `scam.yml` defines all of the
-agents and allows you to select any of the agents. SCAM offers a rich
-command line interface via the Python Click library.
-
-We model this tool on the `mini-swe-agent` but without the
-[LiteLLM](https://www.litellm.ai/) dependency. Instead we use
-[LLM](https://llm.datasette.io/en/stable/) and its library to interact
-with reomte interfance engines/endpoints.
-
-SCAM supports two major modes of interacting with the LLM Agent. One
-is interactive mode. This is similar to the major coding agents
-work. SCAM also supports a batch mode similar to how the
-mini-swe-agent works.
+**Safety:** The local agent can run commands without confirmation, with your user privileges and environment variables. Use a disposable workspace, trusted tasks, and no secrets. See [Safety and limits](#safety-and-limits) before running an agent.
 
 ## Installation
 
@@ -45,34 +27,101 @@ pipenv run pytest
 
 Configure a model supported by [LLM](https://llm.datasette.io/); the provider may require a plugin and credentials. Use `pipenv run llm models list` to inspect available models. Live provider calls may incur charges and transmit workspace information.
 
-## Configure and run
+## Quick start: run an agent
 
-Create `scam.yml` in the working directory or an ancestor:
+These steps use the checkout and Pipenv installation above. Run the commands from the repository root. Model calls require network access and may cost money.
 
-```yaml
-version: 1
-default_agent: coding
-agents:
-  coding:
-    agent:
-      step_limit: 10
-      wall_time_limit_seconds: 300
-    environment:
-      environment_class: local
-      cwd: /path/to/disposable-workspace
-      timeout: 30
-    model:
-      model_name: your-model-id
-      protocol: native
-      input_cost_per_mtok: 0.0
-      output_cost_per_mtok: 0.0
-    tools:
-      read: {}
-      edit: {}
-      bash: {}
+1. **Set up a model.** List the models known to LLM:
+
+   ```sh
+   pipenv run llm models list
+   ```
+
+   Choose a model that supports native tool calling. Follow its provider's LLM setup instructions to install any plugin and configure credentials. The [Hugging Face example](#hugging-face-inference-providers) below shows one provider setup.
+
+2. **Create a disposable workspace and configuration.** For example, copy a small project that you are willing to let the agent change. Do not include secrets. Create a file named `my-agent.yml` in the SCAM checkout:
+
+   ```yaml
+   version: 1
+   default_agent: coding
+   agents:
+     coding:
+       agent:
+         step_limit: 10
+         wall_time_limit_seconds: 300
+       environment:
+         environment_class: local
+         timeout: 30
+       model:
+         model_name: your-model-id
+         protocol: native
+       tools:
+         read: {}
+         edit: {}
+         bash: {}
+   ```
+
+   Replace `your-model-id` with the ID or alias from `llm models list`. For the Hugging Face setup below, use `hf-glm-5.3-flash` and add `api_key_env: HF_TOKEN` under `model`. This example does not enable an MCP server.
+
+3. **Ask the agent to inspect the project.** Replace `/path/to/disposable-workspace` with the copy you created:
+
+   ```sh
+   pipenv run scam-agent --config my-agent.yml run \
+     --cwd /path/to/disposable-workspace \
+     --task 'List the important files and explain how to run the tests.' \
+     --no-live
+   ```
+
+   SCAM sends the task to the model, runs any tools the model requests, and prints progress and the final response. Review the answer and any commands or changes; a submitted answer is not proof of correctness. The model can receive file contents and tool output.
+
+4. **Try a change or start a conversation.** For a single task that can edit files:
+
+   ```sh
+   pipenv run scam-agent --config my-agent.yml run \
+     --cwd /path/to/disposable-workspace \
+     --task 'Add a short section to the project README explaining how to run its tests.' \
+     --no-live
+   ```
+
+   Check the changes yourself, for example with `git -C /path/to/disposable-workspace diff`. For follow-up questions in a full-screen session, instead run:
+
+   ```sh
+   pipenv run scam-agent --config my-agent.yml chat --cwd /path/to/disposable-workspace
+   ```
+
+   Enter a request such as `Explain the test layout`, then ask a follow-up such as `Which test should I run first?` Use `/help` to see chat commands and `/exit` to leave. Chat saves sessions locally; see the privacy details below.
+
+The `--config` option must appear before `run` or `chat`. SCAM otherwise searches for `scam.yml` in the current directory and its ancestors. CLI options override the selected agent configuration. Use `pipenv run scam-agent run --help` or `pipenv run scam-agent chat --help` for more options. Prompt files set with `prompts.system_file` resolve relative to the configuration file.
+
+## Examples from this repository
+
+The checked-in [scam.yml](scam.yml) defines the `hf-glm` agent. It uses the `hf-glm-5.3-flash` LLM alias, the `HF_TOKEN` environment variable, native tool calling, the `read`, `edit`, and `bash` tools, and the `project-assistant` prompt. It also enables the `symbolic` MCP server. This is a real development configuration, not a safe default: it permits local commands and sets a 10,000-step limit.
+
+Inspect the prompt catalog without a provider call:
+
+```sh
+pipenv run scam-agent prompt list
+pipenv run scam-agent prompt inspect project-assistant
 ```
 
-Run `pipenv run scam-agent run --task 'Summarize this project' --no-live --output run.json`. Use `scam-agent --config PATH run ...` to select a configuration explicitly; `scam-agent run --help` lists overrides. CLI options take precedence over the selected agent configuration. Prompt files set with `prompts.system_file` resolve relative to `scam.yml`.
+For a single-task experiment, configure the model and MCP server as described below, then run from a **disposable copy** of this repository:
+
+```sh
+pipenv run scam-agent --config /path/to/scam.yml run \
+  --cwd /path/to/disposable-copy \
+  --task 'Explain how the local evaluation suite checks whether a case passed.' \
+  --step-limit 5 --no-live --output run.json
+```
+
+This makes provider calls and may incur charges. The selected configuration still starts its enabled MCP servers; the checked-in configuration requires `symbolic` on `PATH`. The task and tool output may be sent to the provider and saved in `run.json`. Inspect the result; a submitted answer is not proof that it is correct.
+
+To explore the same feature without a model or network access, run its offline test:
+
+```sh
+pipenv run pytest tests/test_storage_evaluation.py::test_local_suite_uses_copy_and_requires_check
+```
+
+That test uses a fake agent, a temporary fixture, and a shell check. It verifies that a passing case leaves the original fixture unchanged. The [evaluation guide](docs/evaluation.rst) explains how to create and compare your own suites.
 
 The default `shell` protocol expects one fenced `mswea_bash_command` per model response. `native` uses model tool calling and supports built-in tool selection and MCP servers. See the MCP configuration section below. Only use servers and configurations you trust. See the [Workshop agent documentation at the source commit](https://github.com/iwillig/workshop/blob/65f1156c50237beab3f109851a862f6d23bd362f/docs/agent.rst) for detailed inherited behavior.
 
@@ -157,7 +206,7 @@ Fixture paths are relative to the suite file. Run `scam-agent eval run suite.yml
 
 The offline tests use fake models. To opt into a live native-protocol provider smoke test, run `SCAM_LIVE_MODEL=your-model-id pipenv run pytest tests/test_provider_live.py`. It requires provider credentials and network access, and may incur charges. A successful response does not prove tool-calling support; verify that separately with a small task in a disposable workspace.
 
-See [implementation-plan.md](implementation-plan.md) for the extraction plan and [PROVENANCE.md](PROVENANCE.md) for source attribution and the outstanding licensing review.
+See [implementation-plan.md](implementation-plan.md) for the extraction plan and [docs/development.rst](docs/development.rst) for source attribution and licensing notes.
 
 ## Documentation
 
