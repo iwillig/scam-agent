@@ -108,6 +108,55 @@ def test_live_view_shows_latest_model_snippet_without_touching_tools():
         release.set()
 
 
+def test_live_view_shows_remaining_budget():
+    started = threading.Event()
+    release = threading.Event()
+
+    class Agent:
+        progress_sink: Callable[[str], None]
+        event_sink: Callable[[dict], None] | None = None
+
+        def run(self, task):
+            if self.event_sink is not None:
+                self.event_sink(
+                    {
+                        "type": "budget",
+                        "steps_left": 2,
+                        "seconds_left": 45,
+                        "cost_left": 2.5,
+                    }
+                )
+            started.set()
+            release.wait(timeout=5)
+            return {"exit_status": "Submitted", "submission": "done"}
+
+    async def run():
+        app = AgentLiveView(Agent(), "task")
+        async with app.run_test() as pilot:
+            for _ in range(30):
+                if started.is_set():
+                    break
+                await pilot.pause(0.05)
+            for _ in range(30):
+                content = str(app.query_one("#elapsed", Static).content)
+                if "45s left" in content:
+                    break
+                await pilot.pause(0.05)
+            assert "45s left" in str(app.query_one("#elapsed", Static).content)
+            assert "2 steps left" in str(app.query_one("#elapsed", Static).content)
+            release.set()
+            for _ in range(50):
+                if app.return_value is not None:
+                    break
+                await pilot.pause(0.05)
+            assert app.return_value is not None
+
+    try:
+        asyncio.run(run())
+    finally:
+        release.set()
+
+
 def test_live_view_displays_tool_count():
     started = threading.Event()
     release = threading.Event()

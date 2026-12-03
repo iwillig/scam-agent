@@ -323,6 +323,27 @@ class DefaultAgent:
         )
         return self._run_loop()
 
+    def _budget_fields(self) -> dict:
+        """Remaining allowances; None means that limit is disabled."""
+        elapsed = int(time.time() - self._start_time)
+        return {
+            "steps_left": (
+                self.config.step_limit - self.n_calls
+                if self.config.step_limit > 0
+                else None
+            ),
+            "seconds_left": (
+                self.config.wall_time_limit_seconds - elapsed
+                if self.config.wall_time_limit_seconds > 0
+                else None
+            ),
+            "cost_left": (
+                round(self.config.cost_limit - self.cost, 6)
+                if self.config.cost_limit > 0
+                else None
+            ),
+        }
+
     def _tool_schema_hash(self):
         if getattr(getattr(self.model, "config", None), "protocol", None) != "native":
             return None
@@ -427,6 +448,7 @@ class DefaultAgent:
                 }
             )
         self.n_calls += 1
+        self.emit_event("budget", **self._budget_fields())
         self.emit_event("model_call_start", model_call=self.n_calls)
         message = self.model.query(self.messages)
         self.cost += message.get("extra", {}).get("cost", 0.0)

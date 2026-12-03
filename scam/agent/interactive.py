@@ -31,6 +31,18 @@ def usage_call_text(call, totals):
     )
 
 
+def budget_text(fields):
+    """Render remaining step, time, and cost allowances for a status line."""
+    parts = []
+    if fields.get("steps_left") is not None:
+        parts.append(f"{fields['steps_left']} steps left")
+    if fields.get("seconds_left") is not None:
+        parts.append(f"{fields['seconds_left']}s left")
+    if fields.get("cost_left") is not None:
+        parts.append(f"${fields['cost_left']:.2f} left")
+    return " · ".join(parts)
+
+
 @dataclass
 class InteractiveAgentConfig(AgentConfig):
     mode: str = "yolo"

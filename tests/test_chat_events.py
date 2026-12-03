@@ -75,6 +75,42 @@ def test_stream_event_updates_the_status_line():
     asyncio.run(exercise())
 
 
+def test_budget_event_updates_the_status_line():
+    class BudgetAgent:
+        def __init__(self):
+            self.release = threading.Event()
+
+        def run(self, task, **kwargs):
+            sink = getattr(self, "event_sink", None)
+            if sink is not None:
+                sink(
+                    {
+                        "type": "budget",
+                        "steps_left": 2,
+                        "seconds_left": 45,
+                        "cost_left": 2.5,
+                    }
+                )
+            assert self.release.wait(5), "turn was not released"
+            self.release.clear()
+            return {"exit_status": "Submitted", "submission": "done"}
+
+    async def exercise():
+        app = AgentChat(BudgetAgent())
+        async with app.run_test() as pilot:
+            app.query_one("#prompt", PromptEditor).value = "task"
+            await pilot.press("enter")
+            assert await wait_until(lambda: app.busy, pilot)
+            status = str(app.query_one("#status", Static).content)
+            assert "2 steps left" in status
+            assert "45s left" in status
+            assert "$2.50 left" in status
+            app.agent.release.set()
+            assert await wait_until(lambda: not app.busy, pilot)
+
+    asyncio.run(exercise())
+
+
 def test_usage_and_run_summary_reach_the_transcript():
     async def exercise():
         agent = EventAgent()

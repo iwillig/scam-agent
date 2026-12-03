@@ -75,27 +75,67 @@ def test_core_events_recorded_in_trajectory(tmp_path):
 
     assert result["exit_status"] == "Submitted"
     assert [event["type"] for event in agent.events] == [
+        "budget",
         "model_call_start",
         "model_call_end",
         "tool_start",
         "tool_end",
+        "budget",
         "model_call_start",
         "model_call_end",
         "tool_start",
         "tool_end",
         "run_end",
     ]
-    assert agent.events[0]["model_call"] == 1
-    assert agent.events[1]["usage"] == {"input": 10, "output": 5}
-    assert agent.events[2]["tool"] == "bash"
-    assert agent.events[3]["returncode"] == 0
+    assert agent.events[1]["model_call"] == 1
+    assert agent.events[2]["usage"] == {"input": 10, "output": 5}
+    assert agent.events[3]["tool"] == "bash"
+    assert agent.events[4]["returncode"] == 0
     # The submit sentinel raises inside the tool, after the command ran.
-    assert agent.events[7]["interrupted"] is True
+    assert agent.events[9]["interrupted"] is True
     assert agent.events[-1]["exit_status"] == "Submitted"
 
     data = json.loads(trajectory_path.read_text())
     assert data["scam_record"]["events"] == agent.events
     assert data["scam_record"]["events_omitted"] == 0
+
+
+def test_budget_event_records_remaining_allowances():
+    model = ScriptedModel(response("echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"))
+    agent = DefaultAgent(
+        model,
+        LocalEnvironment(timeout=5),
+        step_limit=3,
+        wall_time_limit_seconds=100,
+    )
+    agent.run("finish")
+    budgets = [event for event in agent.events if event["type"] == "budget"]
+    assert len(budgets) == 1
+    assert budgets[0]["steps_left"] == 2
+    assert 98 <= budgets[0]["seconds_left"] <= 100
+    assert budgets[0]["cost_left"] == 3.0
+
+
+def test_budget_event_omits_disabled_limits():
+    model = ScriptedModel(response("echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"))
+    agent = DefaultAgent(
+        model,
+        LocalEnvironment(timeout=5),
+        step_limit=0,
+        wall_time_limit_seconds=0,
+        cost_limit=0,
+    )
+    agent.run("finish")
+    budgets = [event for event in agent.events if event["type"] == "budget"]
+    assert budgets == [
+        {
+            "type": "budget",
+            "model_calls": 1,
+            "steps_left": None,
+            "seconds_left": None,
+            "cost_left": None,
+        }
+    ]
 
 
 def test_event_sink_receives_every_event():
@@ -130,11 +170,11 @@ def test_event_log_is_bounded_and_counts_omissions(tmp_path):
         output_path=trajectory_path,
     )
     agent.run("finish")
-    # Four model/tool events plus run_end; the two oldest are dropped.
+    # Five model/tool events plus run_end; the three oldest are dropped.
     assert len(agent.events) == 3
-    assert agent.events_omitted == 2
+    assert agent.events_omitted == 3
     data = json.loads(trajectory_path.read_text())
-    assert data["scam_record"]["events_omitted"] == 2
+    assert data["scam_record"]["events_omitted"] == 3
     assert data["scam_record"]["events"] == agent.events
 
 

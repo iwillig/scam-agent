@@ -39,11 +39,12 @@ observations. A trajectory can represent an incomplete run and is not a
 resume mechanism.
 
 ``scam_record`` also includes a bounded ``events`` list of structured run
-milestones: model calls with token usage, tool starts and completions
-(including tool flows ended by a submit sentinel), limit stops, format
-errors, and user interruptions. ``events_omitted`` counts older events
-dropped when the configured ``event_log_limit`` is reached. Events contain
-names, counters, and status codes, not tool output.
+milestones: model calls with token usage and remaining step, time, and cost
+allowances, tool starts and completions (including tool flows ended by a
+submit sentinel), limit stops, format errors, user interruptions, and
+delivered user input. ``events_omitted`` counts older events dropped when
+the configured ``event_log_limit`` is reached. Events contain names,
+counters, and status codes, not tool output.
 
 Prompt provenance
 -----------------

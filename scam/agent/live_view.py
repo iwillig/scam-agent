@@ -10,6 +10,8 @@ from textual.message import Message
 from textual.widgets import Static
 from textual.worker import Worker, WorkerState
 
+from scam.agent.interactive import budget_text
+
 
 class Progress(Message):
     def __init__(self, text):
@@ -55,6 +57,7 @@ class AgentLiveView(App[dict]):
         self.tool_history = deque(maxlen=8)
         self.latest_tool_count = "[tools] calls: 0"
         self._tool_count = 0
+        self.latest_budget = ""
 
     def compose(self) -> ComposeResult:
         yield Static("Starting agent", id="activity", markup=False)
@@ -109,6 +112,8 @@ class AgentLiveView(App[dict]):
             self.query_one("#tools", Static).update(
                 "Recent tools:\n" + "\n".join(self.tool_history)
             )
+        elif kind == "budget":
+            self.latest_budget = budget_text(data)
         elif kind == "run_summary":
             if data.get("text"):
                 self.latest_tool_count = data["text"]
@@ -120,7 +125,10 @@ class AgentLiveView(App[dict]):
     def _update_elapsed(self):
         elapsed = int(time.monotonic() - self.started)
         state = "Stopping agent" if self.stop_event.is_set() else "Ctrl+C: stop now"
-        self.query_one("#elapsed", Static).update(f"Elapsed: {elapsed}s | {state}")
+        budget = f" · {self.latest_budget}" if self.latest_budget else ""
+        self.query_one("#elapsed", Static).update(
+            f"Elapsed: {elapsed}s{budget} | {state}"
+        )
 
     def action_request_stop(self):
         self.stop_event.set()

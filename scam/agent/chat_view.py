@@ -14,6 +14,8 @@ from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import RichLog, Static, TextArea
 
+from scam.agent.interactive import budget_text
+
 
 class PromptSubmitted(Message):
     def __init__(self, editor):
@@ -400,6 +402,13 @@ class AgentChat(App):
                 self.query_one("#status", Static).update(
                     f"{snippet[-160:]}  ·  Ctrl+C to stop"
                 )
+        elif kind == "budget":
+            if not self.stop_event.is_set():
+                text = budget_text(data)
+                if text:
+                    self.query_one("#status", Static).update(
+                        f"Working · {text} · Ctrl+C to stop"
+                    )
         elif kind == "usage":
             text = data.get("text")
             if text:
