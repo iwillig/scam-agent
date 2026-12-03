@@ -106,7 +106,7 @@ The agent produces a local Markdown review using the local GitHub MCP server in 
 
 ## Examples from this repository
 
-The checked-in [scam.yml](scam.yml) defines the `hf-glm` agent. It uses the `hf-glm-5.3-flash` LLM alias, the `HF_TOKEN` environment variable, native tool calling, the `read`, `edit`, and `bash` tools, and the `project-assistant` prompt. It also enables the `symbolic` MCP server. This is a real development configuration, not a safe default: it permits local commands and sets a 10,000-step limit.
+The checked-in [scam.yml](scam.yml) defines the `hf-glm` agent. It uses the `hf-glm-5.3-flash` LLM alias, the `HF_TOKEN` environment variable, native tool calling, the `read`, `edit`, and `bash` tools, and the `project-assistant` prompt. It also enables the `symbolic` MCP server. This is a real development configuration, not a safe default: it permits local commands and sets a 10,000-step limit. A lean `coding-bench` agent uses the same model with the default inline prompt, no MCP servers, and a 20-step limit, for comparable evaluation runs with `scam-agent eval run evals/coding-basics.yml --agent coding-bench`.
 
 Inspect the prompt catalog without a provider call:
 

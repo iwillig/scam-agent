@@ -19,12 +19,36 @@ agents:
       model_name: hf-glm-5.3-flash
       api_key_env: HF_TOKEN
       protocol: native
+      # Set these to the router's listed prices to enable estimated_cost in
+      # records; zero or missing prices keep cost null on purpose.
+      # input_cost_per_mtok: 0.0
+      # output_cost_per_mtok: 0.0
     prompts:
       instance: "{{task}}"
     tools:
       read: {}
       edit: {}
       bash: {}
+  coding-bench:
+    agent:
+      step_limit: 20
+      wall_time_limit_seconds: 300
+    environment:
+      environment_class: local
+      timeout: 30
+    model:
+      model_name: hf-glm-5.3-flash
+      api_key_env: HF_TOKEN
+      protocol: native
+    prompts:
+      instance: "{{task}}"
+    tools:
+      read: {}
+      edit: {}
+      bash: {}
+    mcp_servers:
+      symbolic:
+        enabled: false
   pr-review:
     system_prompt: github-review
     project_instructions: false

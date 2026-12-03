@@ -44,8 +44,12 @@ template for task suites of your own::
 
    scam-agent eval run evals/coding-basics.yml --agent coding
 
-Running the suite performs live model calls and may incur charges; results
-are saved and can be compared with ``eval compare``. Keep every case
+The checked-in ``scam.yml`` also defines a lean ``coding-bench`` agent:
+same model, default inline prompt, no MCP servers, and a 20-step limit.
+Run the suite with ``--agent coding-bench`` to benchmark coding behavior
+without the development prompt and tooling of the default agent. Running
+the suite performs live model calls and may incur charges; results are
+saved and can be compared with ``eval compare``. Keep every case
 mechanical: a shell ``check`` decides pass or fail, never the model's own
 claim of success. The offline test suite verifies that each example check
 fails before the intended solution and passes after it.

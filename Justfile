@@ -55,8 +55,8 @@ docs-serve port="8000": docs
     pipenv run python -m http.server --bind 127.0.0.1 --directory docs/_build/html {{port}}
 
 # Run an evaluation suite (live model calls; requires a configured agent).
-eval suite="evals/coding-basics.yml":
-    pipenv run scam-agent eval run {{suite}}
+eval agent="hf-glm" suite="evals/coding-basics.yml":
+    pipenv run scam-agent eval run {{suite}} --agent {{agent}}
 
 # Run the opt-in provider smoke test (requires SCAM_LIVE_MODEL and credentials).
 test-live:
