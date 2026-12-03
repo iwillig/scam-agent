@@ -1,0 +1,22 @@
+version: 1
+cases:
+  - id: create-file
+    task: Create a file named result.txt containing exactly the word hello.
+    fixture: fixtures/create-file
+    check: "grep -qx hello result.txt"
+  - id: fix-bug
+    task: >-
+      The command python3 check.py currently fails. Fix tiny_module.py so the
+      command passes. Do not modify check.py.
+    fixture: fixtures/fix-bug
+    check: "python3 check.py"
+  - id: config-edit
+    task: Set the retries value to 5 in app.conf. Leave other settings alone.
+    fixture: fixtures/config-edit
+    check: "grep -qx 'retries = 5' app.conf"
+  - id: add-function
+    task: >-
+      Add a function named farewell to greet.py. It takes one argument and
+      returns the string Goodbye, <name>! with the given name substituted.
+    fixture: fixtures/add-function
+    check: "python3 -c \"from greet import farewell; assert farewell('Sam') == 'Goodbye, Sam!'\""

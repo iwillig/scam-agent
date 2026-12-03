@@ -98,17 +98,26 @@ parent reports `UserInterruption` without an event log.
 
 ### 4. Recovery and limit UX
 
-- [ ] Show remaining step, time, and cost budget as events rendered by the
-  chat and run views.
+- [x] Show remaining step, time, and cost budget as events rendered by the
+  chat and run views: the core emits a `budget` event before each model
+  call, chat shows it in the status line, and the live view adds it to the
+  elapsed line.
 - [ ] Reconsider whether a failed-but-clean turn can resume without replaying
   tool calls; keep the current no-replay rule until a safe design exists.
 
 ### 5. Usability testing and evaluation feedback
 
+- [x] Provide the checked-in example suite `evals/coding-basics.yml` (create
+  a file, fix a failing module, edit a configuration value, add a function)
+  with offline tests proving each check fails before and passes after the
+  intended solution, a `just eval` recipe, and `docs/plans/usability-log.md`
+  for recording friction.
 - [ ] Run a small real-task pass (bug fix, feature change, navigation,
-  multi-turn chat with resume) in disposable workspaces; log friction.
-- [ ] Turn recurring friction into evaluation cases in a checked-in suite so
-  regressions surface through `eval run` rather than by hand.
+  multi-turn chat with resume) in disposable workspaces; log friction in the
+  usability log. This pass makes live model calls, so run it with a
+  configured provider: `just eval` plus manual chat and run sessions.
+- [ ] Turn recurring friction from the log into evaluation cases under
+  `evals/` so regressions surface through `eval run` rather than by hand.
 - [ ] Keep one agent: chat behavior changes update the core, and
   trajectory/evaluation records show the difference.
 

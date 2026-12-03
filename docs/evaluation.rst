@@ -34,6 +34,22 @@ comparison warns if identities differ or are missing; older records have no
 identity. Cost is null when complete usage and prices are unavailable. Older
 cost values may not distinguish an unknown cost from zero.
 
+Checked-in example suite
+------------------------
+
+The repository contains a small example suite at ``evals/coding-basics.yml``
+with fixtures under ``evals/fixtures/``: create a file, fix a failing
+module, edit a configuration value, and add a small function. Use it as a
+template for task suites of your own::
+
+   scam-agent eval run evals/coding-basics.yml --agent coding
+
+Running the suite performs live model calls and may incur charges; results
+are saved and can be compared with ``eval compare``. Keep every case
+mechanical: a shell ``check`` decides pass or fail, never the model's own
+claim of success. The offline test suite verifies that each example check
+fails before the intended solution and passes after it.
+
 .. warning::
 
    A fixture copy is **not a sandbox**. The agent and checks run with your
