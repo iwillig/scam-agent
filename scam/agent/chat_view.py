@@ -233,6 +233,8 @@ class AgentChat(App):
             return
         if self.busy:
             self.pending.append(task)
+            if submit := getattr(self.agent, "submit_input", None):
+                submit(task)
             log.write(f"Queued: {task}")
             self._update_busy_status()
             return
@@ -303,6 +305,8 @@ class AgentChat(App):
         elif command == "/new":
             if reset := getattr(self.agent, "reset_session_state", None):
                 reset()
+            if clear := getattr(self.agent, "clear_pending_input", None):
+                clear()
             self.has_turn = False
             self.failed = False
             self.session_id = None
@@ -400,6 +404,15 @@ class AgentChat(App):
             text = data.get("text")
             if text:
                 self.query_one("#conversation", RichLog).write(text)
+        elif kind == "input_delivered":
+            if self.pending:
+                self.pending.pop(0)
+            text = data.get("text")
+            if text:
+                self.query_one("#conversation", RichLog).write(
+                    f"Delivered to the running turn: {text}"
+                )
+            self._update_busy_status()
         elif kind == "run_summary":
             text = data.get("text")
             if text:

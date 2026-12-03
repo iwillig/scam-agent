@@ -1,23 +1,56 @@
-"""Queued follow-up requests in the chat interface."""
+"""Queued and steered follow-up requests in the chat interface."""
 
 import asyncio
 import threading
+
+from textual.widgets import RichLog
 
 from scam.agent.chat_view import AgentChat, PromptEditor
 from scam.storage import Storage
 
 
 class GatedAgent:
-    """Turn runner that blocks until the test releases each turn."""
+    """Turn runner whose steering boundaries the test controls.
+
+    Each run waits on ``release`` at every boundary. While
+    ``continue_boundaries`` is true the boundary delivers pending input and
+    waits again; when it is false the turn ends at the next release. Pending
+    input still held when the turn ends stays undelivered, like a submission
+    made during the final step.
+    """
 
     def __init__(self):
         self.calls = []
+        self.delivered = []
+        self.pending_inputs = []
+        self.boundaries_crossed = 0
+        self.continue_boundaries = True
         self.release = threading.Event()
+
+    def submit_input(self, text):
+        self.pending_inputs.append(text)
+
+    def clear_pending_input(self):
+        self.pending_inputs.clear()
+
+    def _deliver(self):
+        while self.pending_inputs:
+            text = self.pending_inputs.pop(0)
+            self.delivered.append(text)
+            sink = getattr(self, "event_sink", None)
+            if sink is not None:
+                sink({"type": "input_delivered", "text": text})
 
     def run(self, task, **kwargs):
         self.calls.append((task, kwargs.get("continue_session")))
-        assert self.release.wait(5), "turn was not released"
-        self.release.clear()
+        self.pending_inputs.clear()
+        while True:
+            assert self.release.wait(5), "turn was not released"
+            self.release.clear()
+            if not self.continue_boundaries:
+                break
+            self._deliver()
+            self.boundaries_crossed += 1
         stop_event = getattr(self, "stop_event", None)
         if stop_event is not None and stop_event.is_set():
             return {"exit_status": "UserInterruption"}
@@ -38,30 +71,73 @@ async def press(app, pilot, value):
     await pilot.pause()
 
 
-def test_queued_requests_run_in_order_after_the_current_turn():
+def transcript(app):
+    log = app.query_one("#conversation", RichLog)
+    return "\n".join(strip.text for strip in log.lines)
+
+
+def test_mid_turn_request_is_steered_into_the_running_turn():
     async def exercise():
         agent = GatedAgent()
         app = AgentChat(agent)
         async with app.run_test() as pilot:
             await press(app, pilot, "first")
             assert await wait_until(lambda: app.busy, pilot)
-            # The agent is blocked inside the first turn; queue two more.
             await press(app, pilot, "second")
-            await press(app, pilot, "third")
-            assert app.pending == ["second", "third"]
+            assert app.pending == ["second"]
+            assert agent.pending_inputs == ["second"]
             agent.release.set()
-            assert await wait_until(lambda: len(agent.calls) == 2, pilot)
-            assert app.busy
-            agent.release.set()
-            assert await wait_until(lambda: len(agent.calls) == 3, pilot)
+            assert await wait_until(lambda: not app.pending, pilot)
+            assert agent.delivered == ["second"]
+            assert "Delivered to the running turn: second" in transcript(app)
+            agent.continue_boundaries = False
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
-            assert agent.calls == [
-                ("first", False),
-                ("second", True),
-                ("third", True),
-            ]
-            assert app.pending == []
+            # The steered request ran inside the first turn; no follow-up.
+            assert agent.calls == [("first", False)]
+            assert not app.failed
+            assert app.has_turn
+
+    asyncio.run(exercise())
+
+
+def test_multiple_steered_requests_arrive_in_order():
+    async def exercise():
+        agent = GatedAgent()
+        app = AgentChat(agent)
+        async with app.run_test() as pilot:
+            await press(app, pilot, "first")
+            assert await wait_until(lambda: app.busy, pilot)
+            await press(app, pilot, "second")
+            await press(app, pilot, "third")
+            agent.release.set()
+            assert await wait_until(lambda: not app.pending, pilot)
+            assert agent.delivered == ["second", "third"]
+            agent.continue_boundaries = False
+            agent.release.set()
+            assert await wait_until(lambda: not app.busy, pilot)
+            assert agent.calls == [("first", False)]
+
+    asyncio.run(exercise())
+
+
+def test_late_request_runs_as_a_follow_up_turn():
+    async def exercise():
+        agent = GatedAgent()
+        app = AgentChat(agent)
+        async with app.run_test() as pilot:
+            await press(app, pilot, "first")
+            assert await wait_until(lambda: app.busy, pilot)
+            agent.release.set()
+            assert await wait_until(lambda: agent.boundaries_crossed == 1, pilot)
+            # Submitted during the final stretch: delivery comes too late.
+            agent.continue_boundaries = False
+            await press(app, pilot, "second")
+            agent.release.set()
+            assert await wait_until(lambda: len(agent.calls) == 2, pilot)
+            assert agent.calls == [("first", False), ("second", True)]
+            agent.release.set()
+            assert await wait_until(lambda: not app.busy, pilot)
             assert not app.failed
 
     asyncio.run(exercise())
@@ -77,6 +153,7 @@ def test_commands_are_rejected_while_a_turn_runs():
             await press(app, pilot, "/new")
             await pilot.pause()
             assert app.busy
+            agent.continue_boundaries = False
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
             # /new did not run: the turn ended as a normal continuation.
@@ -97,6 +174,7 @@ def test_queue_is_held_after_a_failed_turn_and_cleared_by_new():
         async with app.run_test() as pilot:
             await press(app, pilot, "first")
             assert await wait_until(lambda: app.busy, pilot)
+            agent.continue_boundaries = False
             await press(app, pilot, "second")
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
@@ -106,6 +184,7 @@ def test_queue_is_held_after_a_failed_turn_and_cleared_by_new():
             await press(app, pilot, "/new")
             await pilot.pause()
             assert app.pending == []
+            assert agent.pending_inputs == []
             assert not app.failed
 
     asyncio.run(exercise())
@@ -121,6 +200,7 @@ def test_stop_holds_queued_requests():
             await press(app, pilot, "second")
             await pilot.press("ctrl+c")
             assert app.stop_event.is_set()
+            agent.continue_boundaries = False
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
             assert agent.calls == [("first", False)]
@@ -138,6 +218,9 @@ def test_session_record_counts_inputs_from_queue(tmp_path):
         async with app.run_test() as pilot:
             await press(app, pilot, "first")
             assert await wait_until(lambda: app.busy, pilot)
+            agent.release.set()
+            assert await wait_until(lambda: agent.boundaries_crossed == 1, pilot)
+            agent.continue_boundaries = False
             await press(app, pilot, "second")
             agent.release.set()
             assert await wait_until(lambda: len(agent.calls) == 2, pilot)

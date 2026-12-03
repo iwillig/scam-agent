@@ -22,19 +22,20 @@ cannot be undone. Use ``/new`` after a stopped or failed turn. You cannot quit
 from the UI until the current operation finishes. Unknown slash commands are
 not sent to the model.
 
-Queued requests
----------------
+Queued and steered input
+------------------------
 
 Input stays available while a turn runs. A request submitted during a turn is
-queued in order and shown in the status line. When the turn reaches a safe
-boundary, the next queued request starts automatically. Slash commands are
-not accepted while a turn runs.
+queued in order and shown in the status line. At the next safe boundary
+between agent steps, the queued request is delivered to the model as a user
+message inside the running turn, so the agent can act on it without
+restarting. The transcript shows each delivery.
 
-After a failed or stopped turn, queued requests are held and do not run;
-start a new session with ``/new`` to clear them. The saved session records
-how many requests came from the queue (``inputs_from_queue``). Steering —
-delivering a message to the model during a running turn — is not
-implemented.
+If the turn ends before a request can be delivered, it runs as a normal
+follow-up turn after the current one. Slash commands are not accepted while a
+turn runs. After a failed or stopped turn, queued requests are held and do
+not run; start a new session with ``/new`` to clear them. The saved session
+records how many requests came from the queue (``inputs_from_queue``).
 
 Run a task, then chat
 ---------------------

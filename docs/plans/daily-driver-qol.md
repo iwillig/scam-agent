@@ -64,10 +64,10 @@ parent reports `UserInterruption` without an event log.
   `live_worker` subprocess through `SupervisedAgent` as `type: event` lines.
 - [x] Keep the plain `--no-live` output readable: strings are emitted there
   as before, with the same caps.
-- [ ] Add stop-request and queued-input events so runs record why they ended
-  and what arrived during execution. (Queue counts live in the chat session
-  record as `inputs_from_queue`; stop reasons are covered by the
-  `user_interrupt` and `run_end` events.)
+- [x] Add stop-request and queued-input events so runs record why they ended
+  and what arrived during execution: `user_interrupt` covers stops,
+  `input_queued` and `input_delivered` cover mid-turn requests, and queue
+  counts live in the chat session record as `inputs_from_queue`.
 
 ### 3. Queued follow-ups and steering
 
@@ -85,11 +85,16 @@ parent reports `UserInterruption` without an event log.
   are rejected while a turn runs, the queue is held after a failure or a
   stop request, `/new` clears it, and the session record counts queue-sourced
   inputs.
-- [ ] **3b. Steering:** deliver a queued user message to the model between
+- [x] **3b. Steering:** deliver a queued user message to the model between
   steps of the running turn, built in the shared core so `run --interactive`
-  can use it later, not as a chat-only hook.
-- [ ] Steering tests: message ordering in stored sessions and storage writes
-  that never replay uncertain tool calls.
+  can use it later, not as a chat-only hook. A mid-turn request steers when a
+  boundary arrives in time and runs as a follow-up turn otherwise.
+- [x] Steering tests: delivery between steps (including a submission from
+  another thread while a model call is running), in-order delivery of several
+  requests, discard of stale input at run start, `input_delivered` recorded
+  in trajectories, held queues after failure or stop, and `/new` clearing
+  both the UI queue and the agent inbox. Message ordering in stored sessions
+  is covered by the existing session-safety tests.
 
 ### 4. Recovery and limit UX
 
