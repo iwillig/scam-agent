@@ -296,3 +296,38 @@ def test_agent_exits_after_repeated_format_errors():
     )
     result = agent.run("never valid")
     assert result["exit_status"] == "RepeatedFormatError"
+
+
+def test_continue_session_requires_a_safe_boundary():
+    model = ScriptedModel(
+        response("echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"),
+        response("echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"),
+    )
+    agent = DefaultAgent(model, LocalEnvironment(timeout=5))
+    with pytest.raises(ValueError):
+        agent.run("first", continue_session=True)
+    assert agent.run("first")["exit_status"] == "Submitted"
+    assert agent.run("second", continue_session=True)["exit_status"] == "Submitted"
+
+
+def test_continue_session_after_a_non_submitted_clean_exit():
+    model = ScriptedModel(
+        response("echo one"),
+        response("echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"),
+    )
+    agent = InteractiveAgent(model, LocalEnvironment(timeout=5))
+    stop_event = threading.Event()
+    stop_event.set()
+    agent.stop_event = stop_event
+    assert agent.run("first")["exit_status"] == "UserInterruption"
+    agent.stop_event = None
+    result = agent.run("second", continue_session=True)
+    assert result["exit_status"] == "Submitted"
+
+
+def test_continue_session_rejects_incomplete_messages():
+    model = ScriptedModel()
+    agent = DefaultAgent(model, LocalEnvironment(timeout=5))
+    agent.messages = [{"role": "user", "content": "partial"}]
+    with pytest.raises(ValueError):
+        agent.run("next", continue_session=True)

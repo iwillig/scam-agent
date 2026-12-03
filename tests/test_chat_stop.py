@@ -28,10 +28,18 @@ class BlockingModel:
         self.calls += 1
         self.started.set()
         assert self.release.wait(5)
+        if self.calls == 1:
+            return {
+                "role": "assistant",
+                "content": "",
+                "extra": {"actions": [{"command": "touch should-not-exist"}]},
+            }
         return {
             "role": "assistant",
             "content": "",
-            "extra": {"actions": [{"command": "touch should-not-exist"}]},
+            "extra": {
+                "actions": [{"command": "echo COMPLETE_TASK_AND_SUBMIT_FINAL_OUTPUT"}]
+            },
         }
 
 
@@ -77,7 +85,7 @@ def test_stop_between_serial_tools(tmp_path):
     assert executed == ["first"]
 
 
-def test_ctrl_c_requests_stop_and_requires_new_session(tmp_path):
+def test_stop_allows_a_clean_follow_up(tmp_path):
     async def exercise():
         model = BlockingModel()
         agent = InteractiveAgent(model, LocalEnvironment(cwd=str(tmp_path)))
@@ -99,11 +107,24 @@ def test_ctrl_c_requests_stop_and_requires_new_session(tmp_path):
                 if not app.busy:
                     break
             assert not app.busy
-            assert app.failed
+            # The stop ended the turn at a safe boundary, so the session is
+            # continuable instead of forcing /new.
+            assert not app.failed
+            assert app.has_turn
             assert not (tmp_path / "should-not-exist").exists()
+            app.query_one("#prompt", PromptEditor).value = "continue please"
+            await pilot.press("enter")
+            for _ in range(100):
+                await pilot.pause(0.01)
+                if not app.busy:
+                    break
+            assert not app.busy
+            assert model.calls == 2
+            assert app.has_turn
             app.query_one("#prompt", PromptEditor).value = "/new"
             await pilot.press("enter")
             await pilot.pause()
+            assert not app.has_turn
             assert not app.failed
 
     asyncio.run(exercise())

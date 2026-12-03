@@ -190,9 +190,45 @@ def test_interrupted_session_is_not_replayed(tmp_path, monkeypatch, status):
         ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
     )
     assert result.exit_code != 0
-    assert "Only safely completed sessions" in result.output
+    assert "Only sessions that ended at a safe boundary" in result.output
     assert not agent.model.histories
     assert agent.model.restored is None
+
+
+def test_cli_resume_accepts_a_clean_non_submitted_status(tmp_path, monkeypatch):
+    _, config = project(tmp_path)
+    storage = Storage(tmp_path / "private" / "data.sqlite")
+    session = storage.start_session(tmp_path, "fake")
+    storage.save_session(
+        session,
+        "LimitsExceeded",
+        {
+            "messages": [
+                {"role": "user", "content": "original"},
+                {
+                    "role": "exit",
+                    "content": "stopped at the limit",
+                    "extra": {"exit_status": "LimitsExceeded"},
+                },
+            ],
+            "conversation": [{"saved": True}],
+        },
+    )
+    model = Model()
+    monkeypatch.setattr("scam.agent.models.LlmModel", lambda **kwargs: model)
+    monkeypatch.setattr("scam.storage.Storage", lambda: storage)
+    monkeypatch.setattr(
+        AgentChat,
+        "run",
+        lambda app: app.agent.run("follow up", continue_session=True),
+    )
+    result = CliRunner().invoke(
+        agent_commands,
+        ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
+    )
+    assert result.exit_code == 0, result.output
+    assert model.restored is not None
+    assert model.histories[0][-1]["content"] == "follow up"
 
 
 def test_new_instruction_load_failure_does_not_save_old_session(tmp_path, monkeypatch):
@@ -394,7 +430,7 @@ def test_storage_failure_after_tool_prevents_continuation(
         ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
     )
     assert result.exit_code != 0
-    assert "Only safely completed sessions" in result.output
+    assert "Only sessions that ended at a safe boundary" in result.output
     assert not resumed.model.histories
     assert marker.read_text().splitlines() == ["ran"]
 

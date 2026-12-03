@@ -34,6 +34,23 @@ from scam.agent.serialize import config_as_dict, recursive_merge
 
 TRAJECTORY_FORMAT = "mini-swe-agent-1.1"  # compatible with mini-swe-agent's inspector
 
+SAFE_EXIT_STATUSES = frozenset(
+    {
+        "Submitted",
+        "UserInterruption",
+        "LimitsExceeded",
+        "TimeExceeded",
+        "RepeatedFormatError",
+    }
+)
+"""Exit statuses a run can reach while returning at a safe boundary.
+
+Every executed tool call has its observation recorded before the run loop
+ends with one of these statuses, so a session that ended this way can be
+continued without replaying uncertain tool calls. A run that raised an
+uncaught exception is reported as an error instead and never appears here.
+"""
+
 
 @dataclass
 class AgentConfig:
@@ -272,12 +289,13 @@ class DefaultAgent:
 
     def _run(self, task: str = "", *, continue_session: bool = False, **kwargs) -> dict:
         if continue_session:
-            if (
-                not self.messages
-                or self.messages[-1].get("extra", {}).get("exit_status") != "Submitted"
-            ):
+            # A previous run that returned ended with an exit message at a safe
+            # boundary: every executed tool has its observation recorded, so
+            # continuing adds input without replaying anything. A run that
+            # raised, crashed, or lost storage writes must not continue.
+            if not self.messages or self.messages[-1].get("role") != "exit":
                 raise ValueError(
-                    "Only a successfully submitted session can be continued"
+                    "Only a session that ended at a safe boundary can be continued"
                 )
             self.add_messages(self.model.format_message(role="user", content=task))
             self.n_consecutive_format_errors = 0

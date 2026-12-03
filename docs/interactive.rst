@@ -18,9 +18,16 @@ Commands and controls
 
 A stop is cooperative: an active model request or tool finishes before the
 agent stops. Already-running parallel tools can also finish; side effects
-cannot be undone. Use ``/new`` after a stopped or failed turn. You cannot quit
-from the UI until the current operation finishes. Unknown slash commands are
-not sent to the model.
+cannot be undone. You cannot quit from the UI until the current operation
+finishes. Unknown slash commands are not sent to the model.
+
+A turn that ends without an error stopped at a safe boundary: every executed
+tool call has its observation recorded. You can send a follow-up and the
+conversation continues, including after a stop or a limit stop. Use ``/new``
+to reset context instead. An error, such as a session-storage failure,
+still blocks input until ``/new``, because SCAM does not replay uncertain
+tool calls. Limits apply to the whole conversation, so a follow-up after a
+limit stop ends immediately unless the limits change.
 
 While a turn runs, the status line shows the remaining step, time, and cost
 budget from the configured limits. Streaming model output temporarily
@@ -49,8 +56,8 @@ To run an initial task and open chat when it finishes or fails::
    scam-agent run --task 'Review this project' --interactive
 
 The initial task runs in the foreground with plain progress output; chat opens
-when it ends. On successful submission, follow-up messages use the same
-conversation. On an error or a non-submission outcome, the error or status is
+when it ends. On a run that returns — a submission, a stop, or a limit stop —
+follow-up messages continue the same conversation. On an error, the error is
 shown and ``/new`` is required before another task, so uncertain tool calls
 are not replayed. Failures that prevent configuration, model initialization,
 or session storage from opening cannot enter chat.
@@ -71,7 +78,8 @@ safely completed session with the same model and working directory::
 
    scam-agent chat --resume SESSION_ID
 
-Stopped, incomplete, or otherwise unsafe sessions cannot be resumed. SCAM does
+Sessions that ended while running or with an error cannot be resumed; a crash
+or hard kill leaves their tool state uncertain. SCAM does
 not replay uncertain tool calls. Chat disables separate batch trajectory output
 and the optional LLM response log. Restart SCAM to load changes made to its own
 Python code.

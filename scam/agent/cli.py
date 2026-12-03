@@ -168,6 +168,7 @@ def eval_compare(before, after):
 def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
     """Start or resume a locally saved full-screen conversation."""
     from scam.agent.chat_view import AgentChat
+    from scam.agent.default_agent import SAFE_EXIT_STATUSES
     from scam.agent.environments import LocalEnvironment
     from scam.agent.interactive import InteractiveAgent
     from scam.instructions import load_project_instructions
@@ -203,9 +204,14 @@ def chat_agent(ctx, agent_name, model_name, cwd, resume_id):
         try:
             saved = storage.get_session(resume_id)
             record = saved["record"]
-            if saved["status"] != "Submitted" or not record.get("conversation"):
+            # A session is resumable when its saved status shows the run
+            # returned at a safe boundary and the model conversation was
+            # saved. Running or errored sessions are not.
+            if saved["status"] not in SAFE_EXIT_STATUSES or not record.get(
+                "conversation"
+            ):
                 raise ValueError(
-                    "Only safely completed sessions with a saved model conversation can be resumed"
+                    "Only sessions that ended at a safe boundary with a saved model conversation can be resumed"
                 )
             current_cwd = Path(agent.env.config.cwd or os.getcwd()).resolve()
             if Path(saved["cwd"]).resolve() != current_cwd:
@@ -284,7 +290,9 @@ def _run_then_chat(agent, task):
                 "messages": agent.messages,
                 "model_calls": agent.n_calls,
                 "cost": agent.cost,
-                "conversation": export() if export and status == "Submitted" else None,
+                # A returned run ended at a safe boundary; save the model
+                # conversation so the session stays resumable.
+                "conversation": export() if export and result is not None else None,
                 "prompt_provenance": agent.prompt_provenance,
             },
             owner=owner,

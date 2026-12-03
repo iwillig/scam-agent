@@ -102,8 +102,12 @@ parent reports `UserInterruption` without an event log.
   chat and run views: the core emits a `budget` event before each model
   call, chat shows it in the status line, and the live view adds it to the
   elapsed line.
-- [ ] Reconsider whether a failed-but-clean turn can resume without replaying
-  tool calls; keep the current no-replay rule until a safe design exists.
+- [x] Reconsider whether a failed-but-clean turn can resume without replaying
+  tool calls: implemented. A returned run (any exit status: submission, stop,
+  limit stop, repeated format error) ends at a safe boundary with a complete
+  tool record, so chat follow-ups and `--resume` now accept it. Errors,
+  crashes, and storage failures still block; queued requests drain only
+  after a Submitted turn.
 
 ### 5. Usability testing and evaluation feedback
 
@@ -118,14 +122,16 @@ parent reports `UserInterruption` without an event log.
   configured provider: `just eval` plus manual chat and run sessions.
 - [ ] Turn recurring friction from the log into evaluation cases under
   `evals/` so regressions surface through `eval run` rather than by hand.
-- [ ] Keep one agent: chat behavior changes update the core, and
-  trajectory/evaluation records show the difference.
+- [x] Keep one agent: chat behavior changes update the core, and
+  trajectory/evaluation records show the difference. Verified by the event
+  and provenance pipeline; ongoing practice.
 
 ## Verification
 
-- [ ] `just check` (lint, format, typecheck, offline tests) passes for each
+- [x] `just check` (lint, format, typecheck, offline tests) passes for each
   stage.
-- [ ] `just docs` passes; trajectory and evaluation documentation mention
+- [x] `just docs` passes; trajectory and evaluation documentation mention
   each new field when it lands.
-- [ ] New behavior has offline tests with fake models; no live provider
-  calls.
+- [x] New behavior has offline tests with fake models; no live provider
+  calls. (Live evaluation runs of the checked-in suite are separate, opt-in,
+  and user-driven.)

@@ -142,10 +142,9 @@ class AgentChat(App):
         self.pending: list[str] = []
         self.inputs_from_queue = 0
         self.has_turn = resumed_session is not None
-        self.failed = initial_error is not None or (
-            initial_result is not None
-            and initial_result.get("exit_status") != "Submitted"
-        )
+        # A run that returned (any exit status) ended at a safe boundary and
+        # its conversation can continue; only errors block further input.
+        self.failed = initial_error is not None
         self.initial_task = initial_task
         self.initial_result = initial_result
         self.initial_error = initial_error
@@ -194,7 +193,10 @@ class AgentChat(App):
                     log.write("SCAM:")
                     log.write(Markdown(self.initial_result["submission"]))
                 if status != "Submitted":
-                    log.write(f"Turn ended: {status}. Use /new to start again.")
+                    log.write(
+                        f"Turn ended: {status}. You can send a follow-up, "
+                        "or use /new to reset context."
+                    )
                 for warning in self.initial_result.get("mcp_warnings", []):
                     log.write(f"Warning: {warning}")
                 if self.initial_result.get("cleanup_warning"):
@@ -498,6 +500,7 @@ class AgentChat(App):
                 event.error = exc
         if event.error is not None:
             self.failed = True
+            self.has_turn = False
             log.write(f"Error: {event.error}")
         else:
             result = event.result or {}
@@ -509,22 +512,31 @@ class AgentChat(App):
                 log.write(f"Warning: {warning}")
             if result.get("cleanup_warning"):
                 log.write(f"Warning: {result['cleanup_warning']}")
-            self.has_turn = status == "Submitted"
-            self.failed = not self.has_turn
-            if self.failed:
-                log.write(f"Turn ended: {status}. Use /new to start again.")
+            # Any returned run ended at a safe boundary; its conversation can
+            # continue with new input. Only a Submitted turn releases the
+            # queue: after a stop or limit, queued requests stay held.
+            self.has_turn = True
+            self.failed = False
+            if status != "Submitted":
+                log.write(
+                    f"Turn ended: {status}. You can send a follow-up, "
+                    "or use /new to reset context."
+                )
         self.query_one("#status", Static).update("/help · Ctrl+C to stop")
         self.query_one("#prompt", PromptEditor).focus()
-        self._maybe_run_queued()
+        self._maybe_run_queued(
+            drain=event.error is None
+            and (event.result or {}).get("exit_status") == "Submitted"
+        )
 
-    def _maybe_run_queued(self):
-        """Start the next queued request after a turn ends safely."""
+    def _maybe_run_queued(self, *, drain):
+        """Start the next queued request after a safely submitted turn."""
         if not self.pending:
             return
-        if self.failed or self.stop_event.is_set():
+        if not drain or self.failed or self.stop_event.is_set():
             self.query_one("#conversation", RichLog).write(
-                f"{len(self.pending)} queued request(s) held; "
-                "start a new session with /new to clear them."
+                f"{len(self.pending)} queued request(s) held; they run after "
+                "your next submitted turn, or /new clears them."
             )
             return
         task = self.pending.pop(0)

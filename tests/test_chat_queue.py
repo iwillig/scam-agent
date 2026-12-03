@@ -167,25 +167,59 @@ def test_queue_is_held_after_a_failed_turn_and_cleared_by_new():
         class FailingAgent(GatedAgent):
             def run(self, task, **kwargs):
                 super().run(task, **kwargs)
-                return {"exit_status": "Error"}
+                raise RuntimeError("storage exploded")
 
         agent = FailingAgent()
         app = AgentChat(agent)
         async with app.run_test() as pilot:
             await press(app, pilot, "first")
             assert await wait_until(lambda: app.busy, pilot)
-            agent.continue_boundaries = False
             await press(app, pilot, "second")
+            agent.continue_boundaries = False
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
             assert agent.calls == [("first", False)]
             assert app.failed
+            assert not app.has_turn
             assert app.pending == ["second"]
             await press(app, pilot, "/new")
             await pilot.pause()
             assert app.pending == []
             assert agent.pending_inputs == []
             assert not app.failed
+
+    asyncio.run(exercise())
+
+
+def test_limit_ended_turn_allows_follow_up_and_holds_queue():
+    async def exercise():
+        class LimitAgent(GatedAgent):
+            def run(self, task, **kwargs):
+                super().run(task, **kwargs)
+                return {"exit_status": "LimitsExceeded"}
+
+        agent = LimitAgent()
+        app = AgentChat(agent)
+        async with app.run_test() as pilot:
+            await press(app, pilot, "first")
+            assert await wait_until(lambda: app.busy, pilot)
+            await press(app, pilot, "second")
+            agent.continue_boundaries = False
+            agent.release.set()
+            assert await wait_until(lambda: not app.busy, pilot)
+            # A limit stop is a clean boundary: follow-ups continue the
+            # conversation, but the queue stays held.
+            assert app.has_turn
+            assert not app.failed
+            assert app.pending == ["second"]
+            assert "Turn ended: LimitsExceeded" in transcript(app)
+            await press(app, pilot, "third")
+            assert await wait_until(lambda: len(agent.calls) == 2, pilot)
+            agent.continue_boundaries = False
+            agent.release.set()
+            assert await wait_until(lambda: not app.busy, pilot)
+            assert agent.calls == [("first", False), ("third", True)]
+            assert app.pending == ["second"]
 
     asyncio.run(exercise())
 
@@ -205,7 +239,8 @@ def test_stop_holds_queued_requests():
             assert await wait_until(lambda: not app.busy, pilot)
             assert agent.calls == [("first", False)]
             assert app.pending == ["second"]
-            assert app.failed
+            assert not app.failed
+            assert app.has_turn
 
     asyncio.run(exercise())
 
