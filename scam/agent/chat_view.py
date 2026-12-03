@@ -52,6 +52,14 @@ class TurnProgress(Message):
         self.text = text
 
 
+class AgentEvent(Message):
+    """A structured event emitted by the agent core during a turn."""
+
+    def __init__(self, event):
+        super().__init__()
+        self.event = event
+
+
 class ToolResult(Message):
     def __init__(self, action, result):
         super().__init__()
@@ -335,6 +343,7 @@ class AgentChat(App):
 
     def _run_turn(self, task):
         self.agent.progress_sink = lambda text: self.post_message(TurnProgress(text))
+        self.agent.event_sink = lambda event: self.post_message(AgentEvent(event))
         self.agent.tool_result_sink = lambda action, result: self.post_message(
             ToolResult(action, result)
         )
@@ -368,6 +377,7 @@ class AgentChat(App):
             event = TurnFinished(error=exc)
         finally:
             self.agent.progress_sink = None
+            self.agent.event_sink = None
             self.agent.tool_result_sink = None
             self.agent.stop_event = None
             if self.storage is not None:
@@ -375,16 +385,28 @@ class AgentChat(App):
         self.post_message(event)
 
     def on_turn_progress(self, event: TurnProgress):
-        # Streaming snippets are cumulative, so replace the status instead
-        # of appending each update to the transcript.
-        if event.text.startswith("[model:"):
+        self.query_one("#conversation", RichLog).write(event.text)
+
+    def on_agent_event(self, event: AgentEvent):
+        data = event.event
+        kind = data.get("type")
+        if kind == "model_stream":
             if not self.stop_event.is_set():
-                snippet = event.text.split("]", 1)[-1].strip().replace("\n", " ")
+                snippet = str(data.get("text", "")).strip().replace("\n", " ")
                 self.query_one("#status", Static).update(
                     f"{snippet[-160:]}  ·  Ctrl+C to stop"
                 )
-        else:
-            self.query_one("#conversation", RichLog).write(event.text)
+        elif kind == "usage":
+            text = data.get("text")
+            if text:
+                self.query_one("#conversation", RichLog).write(text)
+        elif kind == "run_summary":
+            text = data.get("text")
+            if text:
+                self.query_one("#conversation", RichLog).write(text)
+            usage_text = data.get("usage_text")
+            if usage_text:
+                self.query_one("#conversation", RichLog).write(usage_text)
 
     def on_tool_result(self, event: ToolResult):
         action, result = event.action, event.result
