@@ -62,19 +62,25 @@ parent reports `UserInterruption` without an event log.
 
 ### 3. Queued follow-ups and steering
 
-- [ ] **3a. Queueing:** let chat accept input while a turn runs; queue
+- [x] **3a. Queueing:** let chat accept input while a turn runs; queue
   submitted prompts in order and run the next one when the current turn
   reaches a safe boundary.
-- [ ] Queue safety rules: never run a queued prompt while a tool or model
+- [x] Queue safety rules: never run a queued prompt while a tool or model
   call is in flight; hold (do not run) the queue after a failed turn or a
   stop request; `/new` clears it.
+- [x] Record queue usage in the saved chat session
+  (`inputs_from_queue`). Queue counts live in the session record rather than
+  in trajectory events: `run()` clears the event log at the start of each
+  turn, and evaluation has no interactive queue to measure.
+- [x] Tests: queued requests run in order after the current turn, commands
+  are rejected while a turn runs, the queue is held after a failure or a
+  stop request, `/new` clears it, and the session record counts queue-sourced
+  inputs.
 - [ ] **3b. Steering:** deliver a queued user message to the model between
   steps of the running turn, built in the shared core so `run --interactive`
   can use it later, not as a chat-only hook.
-- [ ] Record `input_queued` and `input_delivered` events so evaluation and
-  trajectories can distinguish clean runs from redirected ones.
-- [ ] Tests: message ordering in stored sessions, no queued auto-run after a
-  stop request or failure, storage writes never replay uncertain tool calls.
+- [ ] Steering tests: message ordering in stored sessions and storage writes
+  that never replay uncertain tool calls.
 
 ### 4. Recovery and limit UX
 

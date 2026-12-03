@@ -129,6 +129,8 @@ class AgentChat(App):
         self.session_owner = None
         self.saved_prompt_unknown = resumed_session is not None and initial_task is None
         self.busy = False
+        self.pending: list[str] = []
+        self.inputs_from_queue = 0
         self.has_turn = resumed_session is not None
         self.failed = initial_error is not None or (
             initial_result is not None
@@ -211,16 +213,29 @@ class AgentChat(App):
 
     def on_prompt_submitted(self, event: PromptSubmitted):
         task = event.value.strip()
-        if not task or self.busy:
+        if not task:
             return
         event.input.value = ""
         log = self.query_one("#conversation", RichLog)
         if task.startswith("/"):
+            if self.busy:
+                log.write("Commands are disabled while a turn is running.")
+                return
             self._handle_command(task)
+            return
+        if self.busy:
+            self.pending.append(task)
+            log.write(f"Queued: {task}")
+            self._update_busy_status()
             return
         if self.failed:
             log.write("Start a new session with /new before sending another request.")
             return
+        self._begin_turn(task)
+
+    def _begin_turn(self, task, *, from_queue=False):
+        """Claim the session, show the task, and start the turn worker."""
+        log = self.query_one("#conversation", RichLog)
         if self.storage is not None:
             try:
                 if self.session_id is None:
@@ -249,16 +264,22 @@ class AgentChat(App):
                 )
             except Exception as exc:
                 log.write(f"Cannot save session; turn not started: {exc}")
-                return
+                return False
         log.write(Text(f"\n> {task}", style="bold"))
+        if from_queue:
+            self.inputs_from_queue += 1
         self.busy = True
         self.stop_event.clear()
         self.agent.stop_event = self.stop_event
-        event.input.disabled = True
-        self.query_one("#status", Static).update(
-            "Working… Ctrl+C stops after the current operation."
-        )
+        self._update_busy_status()
         self.run_worker(lambda: self._run_turn(task), thread=True, exit_on_error=False)
+        return True
+
+    def _update_busy_status(self):
+        queued = f" · {len(self.pending)} queued" if self.pending else ""
+        self.query_one("#status", Static).update(
+            f"Working{queued}… Ctrl+C stops after the current operation."
+        )
 
     def _handle_command(self, command):
         log = self.query_one("#conversation", RichLog)
@@ -267,7 +288,9 @@ class AgentChat(App):
         elif command == "/help":
             log.write("Commands: /help  /new  /session  /sessions  /exit  /quit")
             log.write(
-                "Ctrl+C stops after the current operation, or quits between turns. Tools run without approval."
+                "Type while SCAM works and requests queue in order. "
+                "Ctrl+C stops after the current operation, or quits between turns. "
+                "Tools run without approval."
             )
         elif command == "/new":
             if reset := getattr(self.agent, "reset_session_state", None):
@@ -278,6 +301,10 @@ class AgentChat(App):
             self.session_revision = None
             self.session_owner = None
             self.saved_prompt_unknown = False
+            if self.pending:
+                self.pending.clear()
+                log.write("Queued requests cleared.")
+            self.inputs_from_queue = 0
             self.query_one("#footer", Static).update(self._footer_text())
             log.write("[New session; context resets on the next request]")
             self.query_one("#status", Static).update(
@@ -415,6 +442,7 @@ class AgentChat(App):
                         "prompt_provenance": getattr(
                             self.agent, "prompt_provenance", None
                         ),
+                        "inputs_from_queue": self.inputs_from_queue,
                     },
                     owner=self.session_owner,
                 )
@@ -442,9 +470,27 @@ class AgentChat(App):
             if self.failed:
                 log.write(f"Turn ended: {status}. Use /new to start again.")
         self.query_one("#status", Static).update("/help · Ctrl+C to stop")
-        prompt = self.query_one("#prompt", PromptEditor)
-        prompt.disabled = False
-        prompt.focus()
+        self.query_one("#prompt", PromptEditor).focus()
+        self._maybe_run_queued()
+
+    def _maybe_run_queued(self):
+        """Start the next queued request after a turn ends safely."""
+        if not self.pending:
+            return
+        if self.failed or self.stop_event.is_set():
+            self.query_one("#conversation", RichLog).write(
+                f"{len(self.pending)} queued request(s) held; "
+                "start a new session with /new to clear them."
+            )
+            return
+        task = self.pending.pop(0)
+        if not self._begin_turn(task, from_queue=True):
+            dropped = len(self.pending)
+            self.pending.clear()
+            if dropped:
+                self.query_one("#conversation", RichLog).write(
+                    f"Dropped {dropped} remaining queued request(s)."
+                )
 
     def action_stop_or_quit(self):
         if not self.busy:

@@ -20,8 +20,21 @@ A stop is cooperative: an active model request or tool finishes before the
 agent stops. Already-running parallel tools can also finish; side effects
 cannot be undone. Use ``/new`` after a stopped or failed turn. You cannot quit
 from the UI until the current operation finishes. Unknown slash commands are
-not sent to the model. Input is disabled while a turn runs; steering and
-queued follow-ups are not implemented.
+not sent to the model.
+
+Queued requests
+---------------
+
+Input stays available while a turn runs. A request submitted during a turn is
+queued in order and shown in the status line. When the turn reaches a safe
+boundary, the next queued request starts automatically. Slash commands are
+not accepted while a turn runs.
+
+After a failed or stopped turn, queued requests are held and do not run;
+start a new session with ``/new`` to clear them. The saved session records
+how many requests came from the queue (``inputs_from_queue``). Steering —
+delivering a message to the model during a running turn — is not
+implemented.
 
 Run a task, then chat
 ---------------------
