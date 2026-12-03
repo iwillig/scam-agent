@@ -122,6 +122,58 @@ def test_resume_keeps_stored_prompt_if_sources_disappear(
     assert captured["app"].has_turn
 
 
+@pytest.mark.parametrize("source", ["catalog", "legacy_file"])
+def test_real_cli_resume_uses_saved_prompt_without_current_source(
+    tmp_path, monkeypatch, source
+):
+    if source == "catalog":
+        prompt, config = project(tmp_path)
+        prompt.unlink()
+        (tmp_path / ".spb/config.yaml").unlink()
+    else:
+        config = tmp_path / "scam.yml"
+        config.write_text(
+            """version: 1
+ default_agent: x
+ agents:
+   x:
+     model: {model_name: fake, protocol: native}
+     prompts: {system_file: missing.md}
+""".replace("\n ", "\n")
+        )
+    storage = Storage(tmp_path / "private" / "db.sqlite")
+    session = storage.start_session(tmp_path, "fake")
+    storage.save_session(
+        session,
+        "Submitted",
+        {
+            "messages": [
+                {"role": "system", "content": "saved system"},
+                {"role": "user", "content": "original"},
+                {
+                    "role": "exit",
+                    "content": "done",
+                    "extra": {"exit_status": "Submitted"},
+                },
+            ],
+            "conversation": [{"saved": True}],
+        },
+    )
+    model = Model()
+    monkeypatch.setattr("scam.agent.models.LlmModel", lambda **kwargs: model)
+    monkeypatch.setattr("scam.storage.Storage", lambda: storage)
+    monkeypatch.setattr(
+        AgentChat, "run", lambda app: app.agent.run("follow up", continue_session=True)
+    )
+    result = CliRunner().invoke(
+        agent_commands,
+        ["--config", str(config), "chat", "--cwd", str(tmp_path), "--resume", session],
+    )
+    assert result.exit_code == 0, result.output
+    assert model.restored is not None
+    assert model.histories[0][0]["content"] == "saved system"
+
+
 @pytest.mark.parametrize("status", ["running", "Error", "Stopped"])
 def test_interrupted_session_is_not_replayed(tmp_path, monkeypatch, status):
     _, config = project(tmp_path)
