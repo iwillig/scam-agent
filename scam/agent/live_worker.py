@@ -26,7 +26,9 @@ def main():
             if isinstance(agent.env, DockerEnvironment):
                 agent.env.supervised_container_name = request["container_name"]
             agent.progress_sink = lambda text: send({"type": "progress", "text": text})
+            agent.event_sink = lambda event: send({"type": "event", "event": event})
             result = agent.run(request["task"])
+            agent.event_sink = None
         send({"type": "result", "result": result})
     except Exception as exc:
         notes = "\n".join(getattr(exc, "__notes__", []))

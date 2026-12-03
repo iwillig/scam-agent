@@ -177,12 +177,18 @@ class Model:
             "model": {"model_class": "fake_agent_model.Model"},
         }
     )
-    events = []
-    agent.progress_sink = events.append
+    progress = []
+    agent_events = []
+    agent.progress_sink = progress.append
+    agent.event_sink = agent_events.append
     result = agent.run("task")
     assert result["exit_status"] == "Submitted"
     assert result["submission"] == "done"
-    assert any("input 10" in event for event in events)
+    usage = [event for event in agent_events if event["type"] == "usage"]
+    assert usage and "input 10" in usage[0]["text"]
+    assert usage[0]["input"] == 10
+    summaries = [event for event in agent_events if event["type"] == "run_summary"]
+    assert summaries and "run total: input 10" in summaries[0]["usage_text"]
 
 
 @pytest.mark.skipif(os.name != "posix", reason="POSIX process groups")

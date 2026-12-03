@@ -3,7 +3,7 @@
 import asyncio
 import threading
 
-from textual.widgets import Static
+from textual.widgets import RichLog, Static
 
 from scam.agent.chat_view import AgentChat, PromptEditor
 
@@ -85,7 +85,7 @@ def test_usage_and_run_summary_reach_the_transcript():
             assert await wait_until(lambda: app.busy, pilot)
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
-            log = app.query_one("#conversation")
+            log = app.query_one("#conversation", RichLog)
             transcript = "\n".join(strip.text for strip in log.lines)
             assert "[tokens] call: input 1, output 2" in transcript
             assert "[tools] calls: 2" in transcript

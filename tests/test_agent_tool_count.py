@@ -60,10 +60,20 @@ def test_live_view_shows_latest_model_snippet_without_touching_tools():
 
     class Agent:
         progress_sink: Callable[[str], None]
+        event_sink: Callable[[dict], None] | None = None
 
         def run(self, task):
-            self.progress_sink("[tool] read a.py")
-            self.progress_sink("[model:reasoning] Checking the parser")
+            if self.event_sink is not None:
+                self.event_sink(
+                    {"type": "tool_start", "tool": "read", "target": "a.py"}
+                )
+                self.event_sink(
+                    {
+                        "type": "model_stream",
+                        "source": "reasoning",
+                        "text": "Checking the parser",
+                    }
+                )
             self.progress_sink("Waiting for model response")
             started.set()
             release.wait(timeout=5)
@@ -104,9 +114,13 @@ def test_live_view_displays_tool_count():
 
     class Agent:
         progress_sink: Callable[[str], None]
+        event_sink: Callable[[dict], None] | None = None
 
         def run(self, task):
-            self.progress_sink("[tools] calls: 3")
+            if self.event_sink is not None:
+                self.event_sink(
+                    {"type": "run_summary", "tool_calls": 3, "text": "[tools] calls: 3"}
+                )
             started.set()
             release.wait(timeout=5)
             return {"exit_status": "Submitted", "submission": "done"}

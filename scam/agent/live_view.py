@@ -17,6 +17,14 @@ class Progress(Message):
         self.text = text
 
 
+class AgentEvent(Message):
+    """A structured event emitted by the agent or its supervisor."""
+
+    def __init__(self, event):
+        super().__init__()
+        self.event = event
+
+
 class AgentLiveView(App[dict]):
     """Run a synchronous agent in a worker while the UI remains responsive."""
 
@@ -46,6 +54,7 @@ class AgentLiveView(App[dict]):
         self.latest_thinking = "No model output yet"
         self.tool_history = deque(maxlen=8)
         self.latest_tool_count = "[tools] calls: 0"
+        self._tool_count = 0
 
     def compose(self) -> ComposeResult:
         yield Static("Starting agent", id="activity", markup=False)
@@ -65,32 +74,48 @@ class AgentLiveView(App[dict]):
 
     def _run_agent(self):
         self.agent.progress_sink = lambda text: self.post_message(Progress(text))
+        self.agent.event_sink = lambda event: self.post_message(AgentEvent(event))
         try:
             return {"result": self.agent.run(self.agent_task)}
         except Exception as exc:
             return {"error": exc}
         finally:
             self.agent.progress_sink = None
+            self.agent.event_sink = None
             self.agent.stop_event = None
 
     def on_progress(self, event: Progress):
-        if event.text.startswith("[model:"):
-            self.latest_thinking = event.text
-            self.query_one("#thinking", Static).update(event.text)
-        elif event.text.startswith("[tokens]"):
-            self.latest_usage = event.text
-            self.query_one("#usage", Static).update(event.text)
-        elif event.text.startswith("[tools]"):
-            self.latest_tool_count = event.text
-            self.query_one("#tool-count", Static).update(event.text)
-        elif event.text.startswith("[tool]"):
-            self.tool_history.append(event.text)
+        self.latest = event.text
+        self.query_one("#activity", Static).update(event.text)
+
+    def on_agent_event(self, event: AgentEvent):
+        data = event.event
+        kind = data.get("type")
+        if kind == "model_stream":
+            self.latest_thinking = f"[model:{data['source']}] {data['text']}"
+            self.query_one("#thinking", Static).update(self.latest_thinking)
+        elif kind == "usage":
+            self.latest_usage = data.get("text") or self.latest_usage
+            self.query_one("#usage", Static).update(self.latest_usage)
+        elif kind == "tool_start":
+            self._tool_count += 1
+            self.latest_tool_count = f"[tools] calls: {self._tool_count}"
+            self.query_one("#tool-count", Static).update(self.latest_tool_count)
+            entry = f"[tool] {data.get('tool', 'bash')}"
+            target = data.get("target")
+            if target:
+                entry = f"{entry} {target}"
+            self.tool_history.append(entry)
             self.query_one("#tools", Static).update(
                 "Recent tools:\n" + "\n".join(self.tool_history)
             )
-        else:
-            self.latest = event.text
-            self.query_one("#activity", Static).update(event.text)
+        elif kind == "run_summary":
+            if data.get("text"):
+                self.latest_tool_count = data["text"]
+                self.query_one("#tool-count", Static).update(self.latest_tool_count)
+            if data.get("usage_text"):
+                self.latest_usage = data["usage_text"]
+                self.query_one("#usage", Static).update(self.latest_usage)
 
     def _update_elapsed(self):
         elapsed = int(time.monotonic() - self.started)

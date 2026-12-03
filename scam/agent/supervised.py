@@ -20,6 +20,7 @@ class SupervisedAgent:
             "scam.agent.live_worker",
         ]
         self.progress_sink = None
+        self.event_sink = None
         self.stop_event = None
         self._process = None
         self._lock = threading.Lock()
@@ -66,6 +67,10 @@ class SupervisedAgent:
                     continue
                 if event.get("type") == "progress" and self.progress_sink:
                     self.progress_sink(event.get("text", ""))
+                elif event.get("type") == "event":
+                    payload = event.get("event")
+                    if self.event_sink is not None and isinstance(payload, dict):
+                        self.event_sink(payload)
                 elif event.get("type") == "result":
                     result = event.get("result")
                 elif event.get("type") == "error":

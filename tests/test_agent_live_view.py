@@ -13,6 +13,7 @@ def test_live_view_updates_while_agent_is_blocked():
 
     class Agent:
         progress_sink: Callable[[str], None] | None = None
+        event_sink: Callable[[dict], None] | None = None
         stop_event = None
 
         def run(self, task):
@@ -20,7 +21,13 @@ def test_live_view_updates_while_agent_is_blocked():
             self.progress_sink("Waiting for model")
             started.set()
             release.wait(timeout=5)
-            self.progress_sink("[tokens] call: input 10, output 2")
+            if self.event_sink is not None:
+                self.event_sink(
+                    {
+                        "type": "usage",
+                        "text": "[tokens] call: input 10, output 2",
+                    }
+                )
             return {"exit_status": "Submitted", "submission": "done"}
 
     async def run():
@@ -55,10 +62,14 @@ def test_recent_tool_calls_remain_visible_while_waiting():
 
     class Agent:
         progress_sink: Callable[[str], None]
+        event_sink: Callable[[dict], None] | None = None
 
         def run(self, task):
             for i in range(12):
-                self.progress_sink(f"[tool] read file{i}.py")
+                if self.event_sink is not None:
+                    self.event_sink(
+                        {"type": "tool_start", "tool": "read", "target": f"file{i}.py"}
+                    )
             self.progress_sink("Waiting for model response")
             started.set()
             release.wait(timeout=5)
