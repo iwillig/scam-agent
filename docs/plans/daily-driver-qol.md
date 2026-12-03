@@ -54,11 +54,20 @@ parent reports `UserInterruption` without an event log.
 
 ### 2. Consume events in the interfaces
 
-- [ ] Route the live view and chat progress displays through the structured
-  events instead of matching display-string prefixes, so one change reaches
-  both. Keep the plain `--no-live` output readable.
+- [x] Emit the events the views need: `usage` (cumulative totals with a
+  preformatted display line), `run_summary` (tool calls and run totals),
+  `model_stream` (transient, sink-only, not recorded in the bounded log),
+  and a `target` field on `tool_start`.
+- [x] Route the chat status and token/tool summary lines through the events
+  instead of matching display-string prefixes.
+- [x] Route the live view through events; forward events from the
+  `live_worker` subprocess through `SupervisedAgent` as `type: event` lines.
+- [x] Keep the plain `--no-live` output readable: strings are emitted there
+  as before, with the same caps.
 - [ ] Add stop-request and queued-input events so runs record why they ended
-  and what arrived during execution.
+  and what arrived during execution. (Queue counts live in the chat session
+  record as `inputs_from_queue`; stop reasons are covered by the
+  `user_interrupt` and `run_end` events.)
 
 ### 3. Queued follow-ups and steering
 
