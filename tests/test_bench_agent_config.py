@@ -30,3 +30,11 @@ def test_default_agent_keeps_symbolic_enabled():
     _, config = select_agent(project, "hf-glm")
     assert "symbolic" in config["mcp_servers"]
     assert config["agent"]["step_limit"] == 10000
+
+
+def test_glm_agents_configure_token_prices():
+    project = load_config_file(ROOT / "scam.yml")
+    for name in ("hf-glm", "coding-bench", "pr-review"):
+        _, config = select_agent(project, name)
+        assert config["model"]["input_cost_per_mtok"] == 0.15, name
+        assert config["model"]["output_cost_per_mtok"] == 0.5, name

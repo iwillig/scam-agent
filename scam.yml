@@ -19,10 +19,10 @@ agents:
       model_name: hf-glm-5.3-flash
       api_key_env: HF_TOKEN
       protocol: native
-      # Set these to the router's listed prices to enable estimated_cost in
-      # records; zero or missing prices keep cost null on purpose.
-      # input_cost_per_mtok: 0.0
-      # output_cost_per_mtok: 0.0
+      # Standard API pricing for zai-org/GLM-5.3-Flash; check the provider's
+      # billing page for changes. Zero or missing prices keep cost null.
+      input_cost_per_mtok: 0.15
+      output_cost_per_mtok: 0.5
     prompts:
       instance: "{{task}}"
     tools:
@@ -40,6 +40,8 @@ agents:
       model_name: hf-glm-5.3-flash
       api_key_env: HF_TOKEN
       protocol: native
+      input_cost_per_mtok: 0.15
+      output_cost_per_mtok: 0.5
     prompts:
       instance: "{{task}}"
     tools:
@@ -62,6 +64,8 @@ agents:
       model_name: hf-glm-5.3-flash
       api_key_env: HF_TOKEN
       protocol: native
+      input_cost_per_mtok: 0.15
+      output_cost_per_mtok: 0.5
     prompts:
       instance: "{{task}}"
     tools: {}
