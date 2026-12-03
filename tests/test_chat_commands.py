@@ -50,8 +50,12 @@ def test_commands_are_local_and_reset_context():
             assert agent.calls == [("first task", False), ("second task", False)]
             assert not app.query("Header")
             assert not app.query("Footer")
-            assert "in-memory" in str(app.query_one("#footer").render())
-            assert app.query_one("#prompt").region.y < app.query_one("#footer").region.y
+            assert "in-memory" in str(app.query_one("#status").render())
+            assert (
+                app.query_one("#status").region.bottom
+                <= app.query_one("#prompt").region.y
+            )
+            assert not app.query("#footer")
 
     asyncio.run(exercise())
 
@@ -63,16 +67,36 @@ def test_prompt_label_and_resumed_session_reset():
         app = AgentChat(agent, resumed_session="saved")
         async with app.run_test(size=(120, 24)) as pilot:
             assert "prompt: saved session (unknown)" in str(
-                app.query_one("#footer").render()
+                app.query_one("#status").render()
             )
             app.query_one("#prompt", PromptEditor).value = "/new"
             await pilot.press("enter")
             await pilot.pause()
             assert "prompt: file: project-assistant.md" in str(
-                app.query_one("#footer").render()
+                app.query_one("#status").render()
             )
         assert "prompt: file: project-assistant.md" in AgentChat(agent)._footer_text()
         assert "prompt: default" in AgentChat(Agent())._footer_text()
+
+    asyncio.run(exercise())
+
+
+def test_status_wraps_above_input_at_narrow_width():
+    async def exercise():
+        agent = Agent()
+        agent.config = SimpleNamespace(system_prompt_name="project-assistant")
+        app = AgentChat(agent)
+        async with app.run_test(size=(40, 24)) as pilot:
+            await pilot.pause()
+            status = app.query_one("#status")
+            prompt = app.query_one("#prompt")
+            conversation = app.query_one("#conversation")
+            assert conversation.region.bottom <= status.region.y
+            assert status.region.bottom <= prompt.region.y
+            assert status.region.height > 1
+            assert prompt.region.height == 5
+            assert "project-assistant" in str(status.render())
+            assert "in-memory" in str(status.render())
 
     asyncio.run(exercise())
 

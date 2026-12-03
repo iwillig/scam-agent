@@ -121,7 +121,20 @@ def test_multiple_steered_requests_arrive_in_order():
     asyncio.run(exercise())
 
 
-def test_late_request_runs_as_a_follow_up_turn():
+def test_late_request_runs_as_a_follow_up_turn(monkeypatch):
+    states = []
+
+    class Reporter:
+        def report(self, state):
+            states.append(state)
+
+        def close(self):
+            states.append("release")
+
+    monkeypatch.setattr(
+        "scam.agent.chat_view.HerdrReporter.from_environment", lambda: Reporter()
+    )
+
     async def exercise():
         agent = GatedAgent()
         app = AgentChat(agent)
@@ -136,9 +149,12 @@ def test_late_request_runs_as_a_follow_up_turn():
             agent.release.set()
             assert await wait_until(lambda: len(agent.calls) == 2, pilot)
             assert agent.calls == [("first", False), ("second", True)]
+            assert states == ["idle", "working", "working"]
             agent.release.set()
             assert await wait_until(lambda: not app.busy, pilot)
             assert not app.failed
+            assert states == ["idle", "working", "working", "idle"]
+        assert states[-1] == "release"
 
     asyncio.run(exercise())
 

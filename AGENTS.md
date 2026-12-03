@@ -35,6 +35,10 @@ pipenv run ruff format .                    # format in place
 - Documentation and safety text state only tested behavior. Stops are
   cooperative; fixture copies are not sandboxes. Say what is true, not what
   sounds good; `just docs` fails on warnings, so keep cross-references valid.
+- When changing the main chat layout, refresh `docs/_static/chat.png` with
+  `pipenv run python scripts/chat_screenshot.py` (requires `rsvg-convert`).
+  Inspect the image for readability and private data, update the README if
+  needed, and share the screenshot with the user in the final response.
 
 ## Working style
 
@@ -59,6 +63,13 @@ For a fast, smaller model the highest-leverage habits are:
 
 ## Current work
 
-Implementation plans live in `docs/plans/` and use checkboxes to track
-progress. Read the relevant plan before starting a task, update its
-checkboxes as you complete items, and keep plan status honest.
+Use Markdown implementation plans in `docs/plans/` for planned work. Read the
+relevant plan before starting, or create one if needed. Use checkboxes for
+concrete tasks and update them only after verification.
+
+Validate plan claims and completed items against the codebase with Symbolic:
+refresh the scan, check its scope and completeness, and query the relevant
+facts. The current scan does not include `docs/plans/`; read the plan directly.
+Symbolic facts are bounded evidence, not proof of runtime behavior. Also read
+the source and run relevant tests. If Symbolic cannot validate a claim, record
+the limitation and use other evidence; do not mark an unverified item complete.
