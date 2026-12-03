@@ -164,6 +164,8 @@ def run_suite(
                     if callable(getattr(agent, "estimated_cost", None))
                     else None,
                     "cost_policy": 1,
+                    "events": list(getattr(agent, "events", [])),
+                    "events_omitted": getattr(agent, "events_omitted", 0),
                     "messages": getattr(agent, "messages", []),
                     "prompt_provenance": getattr(agent, "prompt_provenance", None),
                 }

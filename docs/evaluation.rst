@@ -20,8 +20,8 @@ Fixture paths are relative to the suite file. Run and compare saved runs::
 Each fixture is copied to a temporary workspace. SCAM runs the configured agent
 locally, then executes the check there. A case passes only if the agent returns
 ``Submitted`` and the check exits zero. The check has a 30-second default
-timeout. Results, model-call counts, estimated costs, and messages are saved
-in the local database. Compare output includes case pass states and available
+timeout. Results, model-call counts, estimated costs, structured run events,
+and messages are saved in the local database. Compare output includes case pass states and available
 metrics. The evaluation command exits nonzero if any case fails. Each case has
 at most 20 model calls and a 300-second cooperative wall-time limit by default.
 Use ``--step-limit``, ``--wall-time-limit`` and ``--check-timeout`` to set

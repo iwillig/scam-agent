@@ -7,6 +7,7 @@ explanation of the loop this file implements.
 import hashlib
 import json
 import logging
+import threading
 import time
 import traceback
 from concurrent.futures import ThreadPoolExecutor
@@ -60,6 +61,8 @@ class AgentConfig:
     """Tools allowed to run concurrently; others are serial barriers."""
     max_parallel_tools: int = 4
     """Maximum number of concurrent tool calls."""
+    event_log_limit: int = 1000
+    """Maximum structured events kept for the trajectory; oldest are dropped."""
 
 
 class DefaultAgent:
@@ -84,9 +87,28 @@ class DefaultAgent:
         self.n_calls = 0
         self.n_consecutive_format_errors = 0
         self._start_time = time.time()
+        if self.config.event_log_limit < 1:
+            raise ValueError("event_log_limit must be at least 1")
         self.mcp_runtime = None
         self.builtin_tools = BuiltinTools(env)
         self.tool_providers = []
+        self.event_sink = None
+        """Optional callable that receives each structured event dictionary."""
+        self._event_lock = threading.Lock()
+        self.events: list[dict] = []
+        self.events_omitted = 0
+
+    def emit_event(self, kind: str, **fields) -> None:
+        """Record a structured run event and forward it to the sink, if any."""
+        event = {"type": kind, "model_calls": self.n_calls, **fields}
+        with self._event_lock:
+            if len(self.events) >= self.config.event_log_limit:
+                self.events.pop(0)
+                self.events_omitted += 1
+            self.events.append(event)
+        sink = self.event_sink
+        if sink is not None:
+            sink(event)
 
     def get_template_vars(self, **kwargs) -> dict:
         return recursive_merge(
@@ -132,6 +154,9 @@ class DefaultAgent:
         """Run until the agent finishes, closing MCP sessions afterward."""
         result = None
         primary_error = None
+        with self._event_lock:
+            self.events.clear()
+            self.events_omitted = 0
         try:
             if not kwargs.get("continue_session", False):
                 self.reset_session_state()
@@ -295,6 +320,7 @@ class DefaultAgent:
                 self.n_consecutive_format_errors = 0
             except FormatError as e:
                 # Parsing failed after billing, before recording the cost.
+                self.emit_event("format_error")
                 error_extra = e.messages[0].get("extra", {})
                 self.cost += error_extra.get("cost", 0.0)
                 if "response" in error_extra:
@@ -332,6 +358,14 @@ class DefaultAgent:
                 self.save(self.config.output_path)
             if self.messages[-1].get("role") == "exit":
                 break
+        self.emit_event(
+            "run_end",
+            exit_status=self.messages[-1]
+            .get("extra", {})
+            .get("exit_status", "Unknown"),
+            mcp_warnings=len(self.mcp_warnings),
+        )
+        self.save(self.config.output_path)
         return self.messages[-1].get("extra", {})
 
     def step(self) -> list[dict]:
@@ -344,6 +378,7 @@ class DefaultAgent:
             0 < self.config.step_limit <= self.n_calls
             or 0 < self.config.cost_limit <= self.cost
         ):
+            self.emit_event("limit_exceeded", limit="step_limit")
             raise LimitsExceeded(
                 {
                     "role": "exit",
@@ -359,6 +394,7 @@ class DefaultAgent:
             < self.config.wall_time_limit_seconds
             <= int(time.time() - self._start_time)
         ):
+            self.emit_event("limit_exceeded", limit="wall_time_limit_seconds")
             raise TimeExceeded(
                 {
                     "role": "exit",
@@ -367,9 +403,15 @@ class DefaultAgent:
                 }
             )
         self.n_calls += 1
+        self.emit_event("model_call_start", model_call=self.n_calls)
         message = self.model.query(self.messages)
         self.cost += message.get("extra", {}).get("cost", 0.0)
         self.add_messages(message)
+        self.emit_event(
+            "model_call_end",
+            model_call=self.n_calls,
+            usage=message.get("extra", {}).get("usage"),
+        )
         return message
 
     def on_action_start(self, action: dict) -> None:
@@ -397,10 +439,15 @@ class DefaultAgent:
         parallel_batch = []
 
         def execute(action):
+            tool = str(action.get("tool", "bash"))
+            self.emit_event("tool_start", tool=tool)
             self.on_action_start(action)
             try:
                 result = execute_action(action)
             except InterruptAgentFlow:
+                # The tool itself completed; flow control (such as a submit
+                # sentinel or user interruption) ended the run.
+                self.emit_event("tool_end", tool=tool, interrupted=True)
                 raise
             except Exception as exc:
                 self.on_action_result(
@@ -411,8 +458,10 @@ class DefaultAgent:
                         "exception_info": f"{type(exc).__name__}: {exc}",
                     },
                 )
+                self.emit_event("tool_end", tool=tool, returncode=1)
                 raise
             self.on_action_result(action, result)
+            self.emit_event("tool_end", tool=tool, returncode=result.get("returncode"))
             return result
 
         def execute_action(action):
@@ -512,6 +561,8 @@ class DefaultAgent:
                     "output": total_usage("output"),
                 },
                 "estimated_cost": self.estimated_cost(),
+                "events": list(self.events),
+                "events_omitted": self.events_omitted,
             },
             "info": {
                 "model_stats": {

@@ -50,6 +50,7 @@ class InteractiveAgent(DefaultAgent):
 
     def _check_stopped(self):
         if self.stop_event is not None and self.stop_event.is_set():
+            self.emit_event("user_interrupt")
             raise UserInterruption(
                 {
                     "role": "exit",
