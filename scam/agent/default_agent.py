@@ -97,6 +97,28 @@ class DefaultAgent:
         self._event_lock = threading.Lock()
         self.events: list[dict] = []
         self.events_omitted = 0
+        self._input_lock = threading.Lock()
+        self.pending_inputs: list[str] = []
+
+    def submit_input(self, text: str) -> None:
+        """Queue a user message for delivery at the next safe boundary."""
+        with self._input_lock:
+            self.pending_inputs.append(text)
+        self.emit_event("input_queued")
+
+    def clear_pending_input(self) -> None:
+        """Discard queued user messages that were never delivered."""
+        with self._input_lock:
+            self.pending_inputs.clear()
+
+    def _deliver_pending_input(self) -> None:
+        """Add queued user messages to the conversation between steps."""
+        with self._input_lock:
+            pending = self.pending_inputs
+            self.pending_inputs = []
+        for text in pending:
+            self.add_messages(self.model.format_message(role="user", content=text))
+            self.emit_event("input_delivered", text=text)
 
     def emit_event(self, kind: str, **fields) -> None:
         """Record a structured run event and forward it to the sink, if any."""
@@ -157,6 +179,7 @@ class DefaultAgent:
         with self._event_lock:
             self.events.clear()
             self.events_omitted = 0
+        self.clear_pending_input()
         try:
             if not kwargs.get("continue_session", False):
                 self.reset_session_state()
@@ -315,6 +338,7 @@ class DefaultAgent:
 
     def _run_loop(self) -> dict:
         while True:
+            self._deliver_pending_input()
             try:
                 self.step()
                 self.n_consecutive_format_errors = 0
