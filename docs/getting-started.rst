@@ -70,6 +70,14 @@ Use ``scam-agent --config PATH chat`` to select a configuration explicitly.
 For command options, run ``scam-agent chat --help``,
 ``scam-agent run --help``, or ``scam-agent eval --help``.
 
+Run the checked-in example evaluation suite against a configured agent::
+
+   scam-agent eval run evals/coding-basics.yml --agent coding-bench
+
+The lean ``coding-bench`` agent uses the same model with the default prompt
+and no MCP servers. See :doc:`evaluation` for task suites, saved runs,
+comparisons, and their safety notes.
+
 Hugging Face example
 --------------------
 

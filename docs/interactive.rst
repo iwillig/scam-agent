@@ -22,6 +22,10 @@ cannot be undone. Use ``/new`` after a stopped or failed turn. You cannot quit
 from the UI until the current operation finishes. Unknown slash commands are
 not sent to the model.
 
+While a turn runs, the status line shows the remaining step, time, and cost
+budget from the configured limits. Streaming model output temporarily
+replaces it, and a queued request adds its count to the line.
+
 Queued and steered input
 ------------------------
 

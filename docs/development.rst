@@ -53,6 +53,11 @@ so ``pipenv run scam-agent --help`` runs the local ``python -m scam`` entry
 point. The distributable console script is defined separately in
 ``pyproject.toml``.
 
+Agent-facing guidance lives in ``AGENTS.md`` at the repository root: exact
+check commands, offline-test and privacy rules, the one-agent principle, and
+working habits for smaller models. Update it when workflows or rules change;
+chat loads it as project instructions for workspaces that include it.
+
 Run the editable version from your PATH
 ---------------------------------------
 
