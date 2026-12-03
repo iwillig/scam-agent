@@ -93,29 +93,46 @@ def test_recent_tool_calls_remain_visible_while_waiting():
         release.set()
 
 
-def test_live_sink_continues_receiving_tool_events_after_plain_limit(
-    monkeypatch,
-):
-    from scam.agent.default_agent import DefaultAgent
+def test_view_sink_receives_every_tool_start():
+    from types import SimpleNamespace
+
     from scam.agent.interactive import InteractiveAgent
 
-    monkeypatch.setattr(
-        DefaultAgent,
-        "query",
-        lambda self: {
-            "extra": {
-                "actions": [
-                    {"tool": "read", "arguments": {"path": str(i)}} for i in range(40)
-                ]
-            }
-        },
-    )
+    class Env:
+        def execute(self, action):
+            return {"output": "", "returncode": 0, "exception_info": ""}
+
+        def get_template_vars(self, **kwargs):
+            return {}
+
+    class Model:
+        config = SimpleNamespace(protocol=None)
+
+        def format_observation_messages(self, message, outputs, template_vars=None):
+            return [{"role": "user", "content": "observation"}]
+
+        def get_template_vars(self, **kwargs):
+            return {}
+
+    progress = []
     events = []
-    agent = InteractiveAgent(None, None)
-    agent.progress_sink = events.append
-    agent.query()
-    assert "[tool] read 39" in events
-    assert not any("omitted" in event for event in events)
+    agent = InteractiveAgent(Model(), Env())
+    agent.progress_sink = progress.append
+    agent.event_sink = events.append
+    message = {
+        "extra": {
+            "actions": [
+                {"tool": "read", "arguments": {"path": str(i)}} for i in range(40)
+            ]
+        }
+    }
+    agent.execute_actions(message)
+    starts = [event for event in events if event["type"] == "tool_start"]
+    assert len(starts) == 40
+    assert starts[-1]["tool"] == "read"
+    assert starts[-1]["target"] == "39"
+    # Plain-mode capping does not apply when a view consumes events.
+    assert not any("omitted" in text for text in progress)
 
 
 def test_live_view_exits_with_worker_exception():
@@ -140,17 +157,22 @@ def test_interactive_agent_emits_waiting_before_blocking_call(monkeypatch):
     from scam.agent.default_agent import DefaultAgent
     from scam.agent.interactive import InteractiveAgent
 
-    events = []
+    progress = []
+    agent_events = []
 
     def query(self):
-        assert events == ["Waiting for model response"]
+        assert progress == ["Waiting for model response"]
         return {"extra": {"usage": {"input": 10, "output": 2}, "actions": []}}
 
     monkeypatch.setattr(DefaultAgent, "query", query)
     agent = InteractiveAgent(None, None)
-    agent.progress_sink = events.append
+    agent.progress_sink = progress.append
+    agent.event_sink = agent_events.append
     agent.query()
-    assert "input 10" in events[1]
+    assert progress == ["Waiting for model response"]
+    usage = [event for event in agent_events if event["type"] == "usage"]
+    assert usage and "input 10" in usage[0]["text"]
+    assert usage[0]["input"] == 10 and usage[0]["output"] == 2
 
 
 def test_cancel_after_model_response_prevents_tool_execution(monkeypatch):

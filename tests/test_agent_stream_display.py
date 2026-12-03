@@ -67,7 +67,7 @@ def test_stream_prefers_reasoning_and_preserves_final_response(monkeypatch):
     assert result["content"] == "Final response."
 
 
-def test_interactive_agent_forwards_stream_to_progress(monkeypatch):
+def test_interactive_agent_forwards_stream_to_events(monkeypatch):
     from scam.agent.interactive import InteractiveAgent
 
     response = StreamingResponse(
@@ -81,14 +81,22 @@ def test_interactive_agent_forwards_stream_to_progress(monkeypatch):
     agent = InteractiveAgent(model, None)
     agent.messages = [{"role": "user", "content": "task"}]
     events = []
-    agent.progress_sink = events.append
+    agent.progress_sink = lambda text: None
+    agent.event_sink = events.append
     agent.query()
     assert any(
-        event.startswith("[model:reasoning] ") and "Inspecting code" in event
+        event["type"] == "model_stream"
+        and event["source"] == "reasoning"
+        and "Inspecting code" in event["text"]
         for event in events
     )
-    assert not any("reset" in event for event in events)
+    assert not any(
+        event.get("source") == "reset" or "reset" in str(event.get("text", ""))
+        for event in events
+    )
     assert model.stream_callback is None
+    # Streaming deltas are display-only and stay out of the recorded log.
+    assert not any(event["type"] == "model_stream" for event in agent.events)
 
 
 def test_stream_falls_back_to_bounded_latest_response(monkeypatch):

@@ -440,7 +440,13 @@ class DefaultAgent:
 
         def execute(action):
             tool = str(action.get("tool", "bash"))
-            self.emit_event("tool_start", tool=tool)
+            arguments = action.get("arguments")
+            path = arguments.get("path") if isinstance(arguments, dict) else None
+            self.emit_event(
+                "tool_start",
+                tool=tool,
+                target=str(path).replace("\n", " ")[:120] if path else None,
+            )
             self.on_action_start(action)
             try:
                 result = execute_action(action)

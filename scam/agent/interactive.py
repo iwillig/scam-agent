@@ -9,6 +9,28 @@ from scam.agent.default_agent import AgentConfig, DefaultAgent
 from scam.agent.exceptions import FormatError, UserInterruption
 
 
+def total_text(value, partial=False):
+    """Render a usage total; unknown values stay visible as 'unknown'."""
+    if value is None:
+        return "unknown"
+    return f"{value:,}{' partial' if partial else ''}"
+
+
+def totals_text(totals):
+    return (
+        f"input {total_text(totals['input'], totals['input_partial'])}, "
+        f"output {total_text(totals['output'], totals['output_partial'])}"
+    )
+
+
+def usage_call_text(call, totals):
+    return (
+        f"[tokens] call: input {total_text(call['input'])}, "
+        f"output {total_text(call['output'])} | "
+        f"total: {totals_text(totals)}"
+    )
+
+
 @dataclass
 class InteractiveAgentConfig(AgentConfig):
     mode: str = "yolo"
@@ -70,45 +92,51 @@ class InteractiveAgent(DefaultAgent):
         self._usage_omitted = False
         self._has_usage = False
 
+    def _usage_fields(self):
+        """Cumulative usage totals for events; None means unknown."""
+        return {
+            "input": self._usage_totals["input"] if self._usage_seen["input"] else None,
+            "output": self._usage_totals["output"]
+            if self._usage_seen["output"]
+            else None,
+            "input_partial": self._usage_missing["input"],
+            "output_partial": self._usage_missing["output"],
+        }
+
     def _show_usage(self, extra):
         if "usage" not in extra:
             return
         self._has_usage = True
         usage = extra.get("usage") or {}
-        current = {}
+        call = {"input": None, "output": None}
         for key in ("input", "output"):
             value = usage.get(key)
             if type(value) is int and value >= 0:
                 self._usage_totals[key] += value
                 self._usage_seen[key] = True
-                current[key] = f"{value:,}"
+                call[key] = value
             else:
                 self._usage_missing[key] = True
-                current[key] = "unknown"
-        if self.progress_sink is not None or self._usage_lines < 30:
-            self._emit(
-                f"[tokens] call: input {current['input']}, "
-                f"output {current['output']} | total: "
-                f"input {self._usage_total('input')}, "
-                f"output {self._usage_total('output')}"
-            )
-            self._usage_lines += 1
-        elif not self._usage_omitted:
-            self._emit("[Further token progress omitted]")
-            self._usage_omitted = True
-
-    def _usage_total(self, key):
-        if not self._usage_seen[key]:
-            return "unknown"
-        suffix = " partial" if self._usage_missing[key] else ""
-        return f"{self._usage_totals[key]:,}{suffix}"
+        totals = self._usage_fields()
+        self.emit_event(
+            "usage",
+            call_input=call["input"],
+            call_output=call["output"],
+            text=usage_call_text(call, totals),
+            **totals,
+        )
+        if self.progress_sink is None:
+            if self._usage_lines < 30:
+                self._emit(usage_call_text(call, totals))
+                self._usage_lines += 1
+            elif not self._usage_omitted:
+                self._emit("[Further token progress omitted]")
+                self._usage_omitted = True
 
     def on_action_start(self, action: dict) -> None:
         self._check_stopped()
         with self._tool_count_lock:
             self.tool_call_count += 1
-            if self.progress_sink is not None:
-                self._emit(f"[tools] calls: {self.tool_call_count}")
 
     def on_action_result(self, action: dict, result: dict) -> None:
         if self.tool_result_sink is not None:
@@ -122,12 +150,20 @@ class InteractiveAgent(DefaultAgent):
         try:
             return super().run(task, **kwargs)
         finally:
-            self._emit(f"[tools] calls: {self.tool_call_count}")
+            summary = {
+                "tool_calls": self.tool_call_count,
+                "text": f"[tools] calls: {self.tool_call_count}",
+                **self._usage_fields(),
+            }
             if self._has_usage:
-                self._emit(
-                    f"[tokens] run total: input {self._usage_total('input')}, "
-                    f"output {self._usage_total('output')}"
+                summary["usage_text"] = (
+                    f"[tokens] run total: {totals_text(self._usage_fields())}"
                 )
+            self.emit_event("run_summary", **summary)
+            if self.progress_sink is None:
+                self._emit(summary["text"])
+                if self._has_usage:
+                    self._emit(summary["usage_text"])
 
     def query(self) -> dict:
         self._check_stopped()
@@ -138,9 +174,17 @@ class InteractiveAgent(DefaultAgent):
         )
         previous_callback = getattr(self.model, "stream_callback", None)
         if has_stream_callback:
-            self.model.stream_callback = lambda source, text: (
-                None if source == "reset" else self._emit(f"[model:{source}] {text}")
-            )
+
+            def stream_callback(source, text):
+                # Streaming deltas are display-only: they are forwarded to the
+                # event sink but never recorded in the bounded event log.
+                if source == "reset":
+                    return
+                sink = self.event_sink
+                if sink is not None:
+                    sink({"type": "model_stream", "source": source, "text": text})
+
+            self.model.stream_callback = stream_callback
         try:
             message = super().query()
         except FormatError as exc:
@@ -152,10 +196,11 @@ class InteractiveAgent(DefaultAgent):
                 self.model.stream_callback = previous_callback
         self._show_usage(message.get("extra", {}))
         self._check_stopped()
+        if self.progress_sink is not None:
+            # Views render tool starts from tool_start events.
+            return message
         for action in message.get("extra", {}).get("actions", []):
-            if self.tool_result_sink is not None:
-                continue
-            if self.progress_sink is None and self._displayed_actions >= 30:
+            if self._displayed_actions >= 30:
                 if not self._progress_omitted:
                     self._emit("[Further tool progress omitted]")
                     self._progress_omitted = True

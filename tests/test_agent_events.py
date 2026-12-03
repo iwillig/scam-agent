@@ -175,7 +175,9 @@ def test_user_interrupt_is_recorded():
     # message and returns instead of raising.
     assert result["exit_status"] == "UserInterruption"
     assert {"type": "user_interrupt", "model_calls": 0} in agent.events
-    assert agent.events[-1]["type"] == "run_end"
+    # The interactive agent appends its own run summary after run_end.
+    assert agent.events[-2]["type"] == "run_end"
+    assert agent.events[-1]["type"] == "run_summary"
 
 
 def test_evaluation_records_events(tmp_path):
