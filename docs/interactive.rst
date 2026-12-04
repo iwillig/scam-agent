@@ -8,6 +8,10 @@ Markdown-rendered answers and full-width tool result blocks. Blue means success,
 orange means failure, and gray means unknown; each block also has a text label.
 Tool arguments and output previews may contain sensitive data.
 
+One status area above the editor shows the current activity, working directory,
+model, prompt source, and session storage mode. It wraps on narrow terminals;
+very long status text may be clipped.
+
 Commands and controls
 ---------------------
 
@@ -68,6 +72,17 @@ If ``--output`` is supplied, the separate trajectory contains the initial task
 only; later chat turns use the session database. After entering chat, its normal
 persistence and stop rules apply. Closing chat exits the command; use the saved
 session or trajectory to inspect the initial outcome.
+
+Herdr
+-----
+
+When chat runs in a Herdr pane with Herdr's environment variables set, SCAM
+reports when it is working and when it is ready for input. Reporting is
+best-effort and does not send conversation content. An error that requires
+``/new`` is reported as idle, not as an approval request. SCAM releases its
+Herdr status on exit. The initial task in ``run --interactive`` is not
+reported; reporting starts when chat opens. Automatic Herdr session restore is
+not supported yet. Use the manual resume command below for a safe session.
 
 Sessions
 --------

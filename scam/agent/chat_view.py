@@ -14,6 +14,7 @@ from textual.containers import Vertical
 from textual.message import Message
 from textual.widgets import RichLog, Static, TextArea
 
+from scam.agent.herdr import HerdrReporter
 from scam.agent.interactive import budget_text
 
 
@@ -104,7 +105,7 @@ class AgentChat(App):
     CSS = """
     Screen { background: $surface; }
     #conversation { height: 1fr; padding: 0; background: $surface; }
-    #status { height: 1; padding: 0 1; color: $text-muted; }
+    #status { height: auto; max-height: 4; padding: 0 1; color: $text-muted; }
     #prompt {
         height: 5;
         border: none;
@@ -114,7 +115,6 @@ class AgentChat(App):
         padding: 0 1;
     }
     #prompt:focus { border: none; border-top: solid $accent; border-bottom: solid $accent; }
-    #footer { height: 1; padding: 0 1; color: $text-muted; }
     """
     BINDINGS = [
         Binding("ctrl+q", "quit_chat", "Quit", priority=True),
@@ -149,18 +149,26 @@ class AgentChat(App):
         self.initial_result = initial_result
         self.initial_error = initial_error
         self.stop_event = threading.Event()
+        self.herdr = HerdrReporter.from_environment()
 
     def compose(self) -> ComposeResult:
         with Vertical():
             yield RichLog(id="conversation", wrap=True, markup=False, highlight=False)
-            yield Static("/help · Ctrl+C to stop", id="status", markup=False)
+            yield Static(
+                self._status_text("/help · Ctrl+C to stop"), id="status", markup=False
+            )
             yield PromptEditor(
                 placeholder="Ask SCAM… (Ctrl+J for a new line)",
                 id="prompt",
                 show_line_numbers=False,
                 highlight_cursor_line=False,
             )
-            yield Static(self._footer_text(), id="footer", markup=False)
+
+    def _status_text(self, status):
+        return f"{status} · {self._footer_text()}"
+
+    def _set_status(self, status):
+        self.query_one("#status", Static).update(self._status_text(status))
 
     def _footer_text(self):
         environment = getattr(getattr(self.agent, "env", None), "config", None)
@@ -178,6 +186,8 @@ class AgentChat(App):
         return f"{cwd} · {model} · prompt: {_display_text(prompt, 120)} · {mode}"
 
     def on_mount(self):
+        if self.herdr:
+            self.herdr.report("idle")
         mode = "saved locally" if self.storage is not None else "in-memory"
         self.query_one("#conversation", RichLog).write(
             f"SCAM · {mode} session\nTools run without approval and can access local files and environment variables."
@@ -222,6 +232,10 @@ class AgentChat(App):
                 f"Project instructions: {path}"
             )
         self.query_one("#prompt", PromptEditor).focus()
+
+    def on_unmount(self):
+        if self.herdr:
+            self.herdr.close()
 
     def on_prompt_submitted(self, event: PromptSubmitted):
         task = event.value.strip()
@@ -283,6 +297,8 @@ class AgentChat(App):
         if from_queue:
             self.inputs_from_queue += 1
         self.busy = True
+        if self.herdr:
+            self.herdr.report("working")
         self.stop_event.clear()
         self.agent.stop_event = self.stop_event
         self._update_busy_status()
@@ -291,9 +307,7 @@ class AgentChat(App):
 
     def _update_busy_status(self):
         queued = f" · {len(self.pending)} queued" if self.pending else ""
-        self.query_one("#status", Static).update(
-            f"Working{queued}… Ctrl+C stops after the current operation."
-        )
+        self._set_status(f"Working{queued}… Ctrl+C stops after the current operation.")
 
     def _handle_command(self, command):
         log = self.query_one("#conversation", RichLog)
@@ -321,11 +335,8 @@ class AgentChat(App):
                 self.pending.clear()
                 log.write("Queued requests cleared.")
             self.inputs_from_queue = 0
-            self.query_one("#footer", Static).update(self._footer_text())
             log.write("[New session; context resets on the next request]")
-            self.query_one("#status", Static).update(
-                "New session · Tools run without approval"
-            )
+            self._set_status("New session · Tools run without approval")
         elif command == "/sessions":
             if self.storage is None:
                 log.write("Session storage is not available.")
@@ -401,16 +412,12 @@ class AgentChat(App):
         if kind == "model_stream":
             if not self.stop_event.is_set():
                 snippet = str(data.get("text", "")).strip().replace("\n", " ")
-                self.query_one("#status", Static).update(
-                    f"{snippet[-160:]}  ·  Ctrl+C to stop"
-                )
+                self._set_status(f"{snippet[-160:]}  ·  Ctrl+C to stop")
         elif kind == "budget":
             if not self.stop_event.is_set():
                 text = budget_text(data)
                 if text:
-                    self.query_one("#status", Static).update(
-                        f"Working · {text} · Ctrl+C to stop"
-                    )
+                    self._set_status(f"Working · {text} · Ctrl+C to stop")
         elif kind == "usage":
             text = data.get("text")
             if text:
@@ -522,12 +529,14 @@ class AgentChat(App):
                     f"Turn ended: {status}. You can send a follow-up, "
                     "or use /new to reset context."
                 )
-        self.query_one("#status", Static).update("/help · Ctrl+C to stop")
+        self._set_status("/help · Ctrl+C to stop")
         self.query_one("#prompt", PromptEditor).focus()
         self._maybe_run_queued(
             drain=event.error is None
             and (event.result or {}).get("exit_status") == "Submitted"
         )
+        if not self.busy and self.herdr:
+            self.herdr.report("idle")
 
     def _maybe_run_queued(self, *, drain):
         """Start the next queued request after a safely submitted turn."""
@@ -553,13 +562,11 @@ class AgentChat(App):
             self.exit()
             return
         self.stop_event.set()
-        self.query_one("#status", Static).update(
-            "Stopping… Waiting for the current operation to finish."
-        )
+        self._set_status("Stopping… Waiting for the current operation to finish.")
 
     def action_quit_chat(self):
         if self.busy:
-            self.query_one("#status", Static).update(
+            self._set_status(
                 "A turn is running; wait for it to finish before quitting."
             )
         else:
